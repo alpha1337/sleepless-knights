@@ -6,9 +6,11 @@ The number beside a recipe counts online guild members with a learned record. Th
 
 Open Guild & Communities, select Sleepless Knights, and click the book tab on the right. Type `/skcraft` to open the same page or `/skcraft devilsaur` to search. Filter to a profession to browse its recipe categories. Expand a heading or select a recipe for its reagents and crafters.
 
+Hover over the result icon for the item or enchant tooltip. Hover over a reagent icon or name for its item tooltip. Search for Agility, Strength, Stamina, Intellect or Spirit to find gear, enchants and consumables with a positive bonus to that attribute. Combine an attribute with a profession or recipe name to narrow the results. Reputation filters use the faction or standing associated with acquiring the teaching pattern. To include patterns already learned by this character, enable **Show recipes I know**.
+
 Each participating character checks catalog spell IDs against their own spellbook in small batches after login. Confirmed spells in a single profession can be shared immediately. An initial background list is partial. Opening your own profession book reconciles missing entries and removes obsolete ones. A filtered book preserves entries outside the filter. Guildmates without the addon can appear with basic profession information. Offline owners remain searchable from the last received record.
 
-The catalog is English. The recipe rows carry the profession, name, learning skill where recorded, acquisition type, tools or station, materials, teaching item ID, output item ID, crafting spell ID, and output name. Some client spell records have uncertain obtainability. Positive learned records discovered by the guild appear even without a bundled catalog row. Offline availability is based on the last scan. Branch and reputation annotations are partial, with Leatherworking as the pilot. Branch filters for other professions apply to the member directory.
+The catalog is English. Some client spell records have uncertain obtainability. Positive learned records discovered by the guild appear even without a bundled catalog row. Offline availability is based on the last scan. Leatherworking recipes have branch annotations. Branch filters for other professions apply to the member directory.
 
 ## Share a profession through guild chat
 
@@ -25,6 +27,9 @@ Open the guild book and select **Onyxia**. Select a member to see their faction'
 The addon checks your character's quest log and completed quests, and counts item 16309 in bags and equipped gear. Turning in the final quest or carrying the amulet confirms attunement. A character who finished the chain can still need to retrieve the amulet before raiding. The Alliance and Horde routes follow [Blizzard’s Forever raid overview](https://worldofwarcraft.blizzard.com/en-gb/news/24303009).
 
 ## Data and third-party code
+
+- The stat index uses base equipment bonuses, enchant effects and consumable buffs from the [Forever simulator database](https://github.com/wowsims/forever/tree/71ed493ea2a572dcdbdafc5f9d1a90cc8f5b96fe/assets/database), supplemented by Forever spell effects. The simulator's MIT notice is included in Catalog-LICENSE.txt.
+- Enchant descriptions and teaching-item reputation requirements use the pinned Forever client export below. Commerce vendor standing and prices come from the [faction reward tables](https://www.method.gg/wow-forever/azerorth-commerce-authority-and-durotar-supply-and-logistics-reputation-guide), matched to teaching-item IDs in `tools/commerce_patterns.json`. A faction filter includes its vendor recipes at every documented standing.
 
 - The main catalog uses client data build 1.60.1.70888 from the [Profit export](https://github.com/ExcEssIv3/profit/tree/bbf0b653f8c14544e77d261fc2cb8b4606656b69/export). See Catalog-LICENSE.txt. The generator uses item and spell facts and omits the export's separate Zockify guide fields.
 - Nine camping spells for Fishing, Skinning and Herbalism use game record IDs and material counts from [decoded Forever client data](https://github.com/MAF2414/wow-forever-talents/blob/bab6cc7556feb95978c11ecb64aaa403a1bf19dd/docs/professions-data.json), build 1.60.1.69876. Current availability of every catalog row has not been audited in game.

@@ -19,6 +19,34 @@ ns.requirements = {
  [1255005]="Alliance: Azeroth Commerce Authority • Daniel Stitchsong, Redridge Mountains\nHorde: Durotar Supply and Logistics • The Barrens\nFriendly • 60 Merchant's Favor • Crafter only (binds on pickup)",
  [23703]="Timbermaw Hold • Honored • Meilosh, Felwood",
 }
+local factions, rankings = {}, {}
+ns.reputationFilters = {}
+for spell, sources in pairs(ns.recipeReputations) do
+ local lines={}
+ for _, source in ipairs(sources) do
+  local faction,standing,cost=unpack(source)
+  local parts={faction}
+  factions[faction]=true
+  if standing~="" then
+   parts[#parts+1]=standing
+   rankings[standing]=true
+  end
+  if cost>0 then parts[#parts+1]=cost.." Merchant's Favor" end
+  lines[#lines+1]=table.concat(parts," • ")
+ end
+ ns.requirements[spell]=ns.requirements[spell] or table.concat(lines,"\n")
+end
+for faction in pairs(factions) do table.insert(ns.reputationFilters,faction) end
+table.sort(ns.reputationFilters)
+for _,standing in ipairs({"Neutral","Friendly","Honored","Revered","Exalted"}) do
+ if rankings[standing] then table.insert(ns.reputationFilters,standing) end
+end
+function ns.HasReputation(spell,filter)
+ for _,source in ipairs(ns.recipeReputations[spell] or {}) do
+  if filter==source[1] or filter==source[2] then return true end
+ end
+ return false
+end
 ns.recipeBranch = {}
 ns.generalLeatherworking = {[2152]=true,[23703]=true,[1255005]=true}
 local names = {

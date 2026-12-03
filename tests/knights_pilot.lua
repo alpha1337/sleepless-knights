@@ -38,6 +38,20 @@ H.FrameMethods.GetStringHeight=function() return 40 end
 H.NoOpMethods.SetVerticalScroll=true
 H.NoOpMethods.EnableMouseWheel=true
 H.NoOpMethods.SetMinMaxValues=true
+H.NoOpMethods.SetHyperlinksEnabled=true
+H.FrameMethods.IsOwned=function(self,owner) return self._owner==owner end
+local labels={}
+local newLabel=H.FrameMethods.CreateFontString
+H.FrameMethods.CreateFontString=function(self,...)
+ local label=newLabel(self,...)
+ labels[#labels+1]=label
+ return label
+end
+bob.env.C_TradeSkillUI.GetRecipeDescription=function() return "" end
+local tip=bob.env.GameTooltip
+tip.SetOwner=function(self,owner) self._owner=owner end
+tip.SetHyperlink=function(self,link) self.target=link end
+tip.SetSpellByID=function(self,id) self.target="spell:"..id end
 for _,name in ipairs({"SetThumbTexture","SetValueStep","SetOrientation","SetObeyStepOnDrag"}) do H.NoOpMethods[name]=true end
 H.FrameMethods.GetThumbTexture=function(self) return self:CreateTexture() end
 bob.env.CommunitiesFrame=H.FakeCommunities(bob)
@@ -100,6 +114,47 @@ local function entry(sub,text)
  for _,opt in ipairs(sub.entries) do if opt.text==text then return opt end end
  error(text)
 end
+local function search(query) bob.env.SlashCmdList.SLEEPLESSKNIGHTS(query) end
+local portrait
+for _,frame in ipairs(bob.created) do
+ if frame._template=="CircularGiantItemButtonTemplate" then portrait=frame end
+end
+search("agility dusky bracers")
+assert(findRow("Dusky Bracers"),"gear search reads crafted item stats")
+portrait:GetScript("OnEnter")(portrait)
+assert(tip.target=="item:7378","result icon shows crafted item")
+search("agility greater stats")
+assert(findRow("Enchant Chest - Greater Stats"),"all-stat enchant grants agility")
+search("agility grilled squid")
+assert(not findRow("Grilled Squid"),"Forever grilled squid gives crit")
+search("agility mongoose")
+assert(findRow("Elixir of the Mongoose"),"consumable buff found without stat in name")
+search("enchant bracer superior deflection")
+for _,faction in ipairs({"Azeroth Commerce Authority","Durotar Supply and Logistics","Honored"}) do
+ click("Filter"); entry(entry(menu,"Reputation"),faction).setSelected()
+ assert(findRow("Enchant Bracer - Superior Deflection"),"Superior Deflection sold by "..faction)
+end
+portrait:GetScript("OnEnter")(portrait)
+assert(tip.target=="spell:1248665","enchant icon shows the spell")
+local content=portrait:GetParent()
+local foundDescription=false
+for _,frame in ipairs(labels) do
+ if frame:GetParent()==content and frame._text and frame._text:find("Permanently enchant bracers") then
+  foundDescription=frame._text:find("|Hitem:14344|h",1,true)~=nil
+ end
+end
+assert(foundDescription,"enchant description and linked reagent displayed")
+content:GetScript("OnHyperlinkEnter")(content,"item:14344")
+assert(tip.target=="item:14344" and tip:IsOwned(content),"reagent tooltip")
+content:GetScript("OnHyperlinkLeave")(content)
+assert(not tip:IsShown(),"reagent tooltip hides on leave")
+click("Filter"); entry(entry(menu,"Reputation"),"Argent Dawn").setSelected()
+assert(not findRow("Enchant Bracer - Superior Deflection"),"unrelated faction excluded")
+local argent=bob.ns.Recipe(164,16660)[2]
+search(argent)
+assert(findRow(argent),"another faction's teaching item indexed")
+click("Filter"); entry(menu,"Reset filters").callback()
+search("devilsaur leggings")
 local ownSkills=bob.ns.Data.GetOwnRecord(false).skills
 ownSkills[165]={rank=300,cap=300,branch=0,scanned=bob.ns.Now(),known={19097,23703}}
 bob.ns.Fire("DataChanged")

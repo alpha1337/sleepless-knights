@@ -6,10 +6,43 @@ local selected, offset, selectedKey = nil, 0, nil
 local count, rowHeight = 14, 23
 local refresh, render, selectRow
 local crafterPanel, showCrafters, drawCrafters
-local quality, filterButton
+local quality, filterButton, portrait
 local qualities={[0]="Poor","Common","Uncommon","Rare","Epic","Legendary","Artifact","Heirloom","WoW Token"}
 local function rarity(recipe)
  return qualities[recipe[13]] or "No item rarity"
+end
+local attributes={agility="agility",agi="agility",strength="strength",str="strength",stamina="stamina",sta="stamina",
+ intellect="intellect",int="intellect",spirit="spirit",spi="spirit"}
+local function recipeQuery(query)
+ local stats,words={},{}
+ for word in query:lower():gmatch("%S+") do
+  local stat=attributes[word]
+  if stat then stats[#stats+1]=stat else words[#words+1]=word end
+ end
+ return stats,table.concat(words," ")
+end
+local function description(r)
+ local live=ns.Plain(ns.Try(C_TradeSkillUI and C_TradeSkillUI.GetRecipeDescription,r[9],{}))
+ if type(live)=="string" and live~="" then return live end
+ return ns.recipeDescriptions[r[9]] or ns.Plain(ns.Try(C_Spell.GetSpellDescription,r[9]))
+end
+local function grantsStat(r,stat)
+ if (ns.recipeStats[r[9]] or ""):find(stat,1,true) then return true end
+ if r[4]=="Member scan" and r[8]>0 then
+  local stats=ns.Try(C_Item and C_Item.GetItemStats,"item:"..r[8])
+  return ns.CanRead(stats) and (ns.Number(stats["ITEM_MOD_"..stat:upper().."_SHORT"]) or 0)>0
+ end
+end
+local function hideTooltip(owner)
+ if GameTooltip:IsOwned(owner) then GameTooltip:Hide() end
+end
+local function iconTooltip(owner)
+ local r=selected and selected.recipe
+ if not r then return end
+ GameTooltip:SetOwner(owner,"ANCHOR_RIGHT")
+ if r[8]>0 then GameTooltip:SetHyperlink("item:"..r[8])
+ else GameTooltip:SetSpellByID(r[9]) end
+ GameTooltip:Show()
 end
 local function label(parent,font,x,y)
  local s=parent:CreateFontString(nil,"OVERLAY",font)
@@ -62,8 +95,10 @@ selectRow=function(row)
  local atlas=kit and ("Profession-background-card-"..kit:gsub(" ",""))
  cardArt:SetAtlas(atlas and C_Texture and ns.Try(C_Texture.GetAtlasInfo,atlas) and atlas or "Professions-Recipe-Background")
  if r then
-  texture=ns.Try(C_Spell.GetSpellTexture,r[9]) or texture
+  texture=(r[8]>0 and ns.Try(C_Item.GetItemIconByID,r[8])) or ns.Try(C_Spell.GetSpellTexture,r[9]) or texture
   lines={ns.professions[r[1]]..(professionBranch(r) and " • "..professionBranch(r) or ""),row.status}
+  local effect=description(r)
+  if type(effect)=="string" and effect~="" then lines[#lines+1]=effect end
   if #row.owners>0 and #row.owners<=2 then
    ns.SortCrafters(row.owners)
    for _,owner in ipairs(row.owners) do
@@ -77,7 +112,7 @@ selectRow=function(row)
    lines[#lines+1]="\n|cffffd100Reagents|r"
    for _,mat in ipairs(r[12] or {}) do
     local tex=C_Item and ns.Try(C_Item.GetItemIconByID,mat[1]) or 134400
-    lines[#lines+1]=("|T%s:22:22|t  %s × %s"):format(tex or 134400,mat[2],mat[3])
+    lines[#lines+1]=("|Hitem:%d|h|T%s:22:22|t  %s × %s|h"):format(mat[1],tex or 134400,mat[2],mat[3])
    end
   end
   lines[#lines+1]="\n|cffffd100Source|r"
@@ -99,6 +134,9 @@ selectRow=function(row)
   for _,n in ipairs(names) do table.insert(lines,n) end
  end
  icon:SetTexture(texture); icon:SetShown(row~=nil)
+ if changed and GameTooltip:IsOwned(portrait) then
+  if r then iconTooltip(portrait) else hideTooltip(portrait) end
+ end
  title:SetText(name); body:SetText(table.concat(lines,"\n"))
  body:GetParent():SetHeight(math.max(90,body:GetStringHeight()+84))
  if changed then detailScroll:SetVerticalScroll(0) end
@@ -136,15 +174,18 @@ refresh=function(reset)
  local items,known={},0
  filterButton:SetShown(mode~="Onyxia")
  if mode=="Recipes" then
+  local wantedStats,words=recipeQuery(query)
   local function add(r)
    local prof=ns.professions[r[1]]
    local spec=professionBranch(r)
    if (profession and prof~=profession) or (branch and branch~=spec) then return end
    if quality and rarity(r)~=quality then return end
    local requirements=ns.requirements[r[9]] or ""
-   if reputation and not ns.Matches(requirements,reputation) then return end
-   local text=table.concat({prof,r[2],r[10] or "",r[11] or "",spec or "",requirements,r[4],r[7]>0 and "pattern" or ""}," ")
-   if not ns.Matches(text,query) then return end
+   if reputation and not ns.HasReputation(r[9],reputation) then return end
+   for _,stat in ipairs(wantedStats) do if not grantsStat(r,stat) then return end end
+   local text=table.concat({prof,r[2],r[10] or "",r[11] or "",spec or "",requirements,r[4],
+    r[7]>0 and "pattern" or "",ns.recipeDescriptions[r[9]] or ""}," ")
+   if not ns.Matches(text,words) then return end
    local key=r[1].."/"..r[9]; local list=owners[key] or {}
    if list.knownByPlayer and not ns.db.settings.showKnownRecipes then return end
    if #list>0 then known=known+1 elseif available then return end
@@ -208,7 +249,7 @@ local function makeFilter(parent)
    choices("Specialization","All branches",{"Tribal","Elemental","Dragonscale","General","Branch unverified","Branch unreported","Unspecialized","Armorsmith","Weaponsmith","Axesmith","Hammersmith","Swordsmith","Goblin","Gnomish"},branch,function(v) branch=v end)
    if mode=="Recipes" then
     choices("Item rarity","All rarities",{"Poor","Common","Uncommon","Rare","Epic","Legendary","Artifact","Heirloom","No item rarity"},quality,function(v) quality=v end)
-    choices("Reputation","All reputations",{"Azeroth Commerce Authority","Durotar Supply and Logistics","Timbermaw Hold","Friendly","Honored"},reputation,function(v) reputation=v end)
+    choices("Reputation","All reputations",ns.reputationFilters,reputation,function(v) reputation=v end)
     menu:CreateCheckbox("Available only",function() return available end,function() available=not available; refresh(true) end)
     menu:CreateCheckbox("Show recipes I know",function() return ns.db.settings.showKnownRecipes==true end,function()
      ns.db.settings.showKnownRecipes=not ns.db.settings.showKnownRecipes
@@ -331,8 +372,17 @@ local function create(parent)
  detailScroll=CreateFrame("ScrollFrame",nil,card,"UIPanelScrollFrameTemplate")
  detailScroll:SetPoint("TOPLEFT",9,-11); detailScroll:SetPoint("BOTTOMRIGHT",-26,12)
  local content=CreateFrame("Frame",nil,detailScroll); content:SetSize(338,100); detailScroll:SetScrollChild(content)
- local portrait=CreateFrame("Button",nil,content,"CircularGiantItemButtonTemplate")
+ content:SetHyperlinksEnabled(true)
+ content:SetScript("OnHyperlinkEnter",function(self,linkData)
+  if linkData:match("^item:%d+") then
+   GameTooltip:SetOwner(self,"ANCHOR_CURSOR"); GameTooltip:SetHyperlink(linkData); GameTooltip:Show()
+  end
+ end)
+ content:SetScript("OnHyperlinkLeave",hideTooltip)
+ content:HookScript("OnHide",hideTooltip)
+ portrait=CreateFrame("Button",nil,content,"CircularGiantItemButtonTemplate")
  portrait:SetPoint("TOPLEFT",3,-2); portrait:SetSize(51,51)
+ portrait:SetScript("OnEnter",iconTooltip); portrait:SetScript("OnLeave",hideTooltip); portrait:HookScript("OnHide",hideTooltip)
  icon=portrait.Icon
  title=label(content,"GameFontNormalLarge",67,-12); title:SetWidth(260)
  body=label(content,"GameFontHighlight",8,-70); body:SetWidth(323); body:SetSpacing(3)

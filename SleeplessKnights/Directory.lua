@@ -73,7 +73,9 @@ function ns.Directory()
     table.insert(owners[key],row)
     if row.online then owners[key].onlineCount=owners[key].onlineCount+1 end
     if not lookup[key] and not extras[key] then
-     extras[key]={id,ns.Try(C_Spell.GetSpellName,rid) or ("Spell #"..rid),0,"Member scan","","",0,0,rid}
+     local schematic=ns.Try(C_TradeSkillUI and C_TradeSkillUI.GetRecipeSchematic,rid,false)
+     local output=ns.CanRead(schematic) and ns.Number(schematic.outputItemID) or 0
+     extras[key]={id,ns.Try(C_Spell.GetSpellName,rid) or ("Spell #"..rid),0,"Member scan","","",0,output,rid}
     end
    end
   end
