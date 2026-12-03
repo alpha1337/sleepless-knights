@@ -30,10 +30,31 @@ ns.RefreshNative=refreshNative
 
 local lookup={}
 for _,r in ipairs(ns.catalog) do lookup[r[1].."/"..r[9]]=r end
+local function linkedSkill(book, own, updated)
+ if own and not own.partial and own.scanned >= book.scanned then return own end
+ local known = book.known
+ if own and own.partial and (updated or own.scanned) >= book.scanned then
+  local set = {}
+  known = {}
+  for _, list in ipairs({book.known, own.known}) do
+   for _, rid in ipairs(list) do
+    if not set[rid] then known[#known+1] = rid; set[rid] = true end
+   end
+  end
+  table.sort(known)
+ end
+ return {known=known,scanned=book.scanned,linked=true,branch=own and own.branch or 0,
+         rank=own and own.rank,cap=own and own.cap}
+end
 function ns.Directory()
  if cached then return unpack(cached) end
  local guild=ns.Data.CurrentGuild(false)
  local owners,people,extras,coverage={},{},{},{}
+ local linked={}
+ for _,book in pairs(guild and guild.books or {}) do
+  linked[book.guid]=linked[book.guid] or {}
+  linked[book.guid][book.id]=book
+ end
  for guid,member in pairs(ns.Roster.members) do
   local rec=guild and guild.members[guid]
   local skills=rec and rec.skills or native[guid] or {}
@@ -44,7 +65,7 @@ function ns.Directory()
    local c=coverage[id] or {0,0}
    coverage[id]=c
    c[2]=c[2]+1
-   if p.scanned>0 and not p.partial then c[1]=c[1]+1 end
+   if p.scanned>0 and not p.partial and not p.linked then c[1]=c[1]+1 end
    for _,rid in ipairs(p.known) do
     local key=id.."/"..rid
     owners[key]=owners[key] or {onlineCount=0}
@@ -55,8 +76,18 @@ function ns.Directory()
     end
    end
   end
-  if next(skills)==nil then add(nil,{known={},scanned=0,branch=0}) end
-  for id,p in pairs(skills) do add(id,p) end
+  local books=linked[guid] or {}
+  local reported=false
+  for id,p in pairs(skills) do
+   add(id,books[id] and linkedSkill(books[id],p,rec and rec.t) or p)
+   reported=true
+  end
+  for id,book in pairs(books) do
+   if not skills[id] and (not rec or (rec.t or 0)<book.scanned) then
+    add(id,linkedSkill(book)); reported=true
+   end
+  end
+  if not reported then add(nil,{known={},scanned=0,branch=0}) end
  end
  local function group(row)
   return (ns.professions[row.prof] or "Professions unreported").." / "..(ns.branches[row.prof] and ns.branchNames[row.skill.branch] or "")

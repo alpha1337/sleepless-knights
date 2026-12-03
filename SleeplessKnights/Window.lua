@@ -31,6 +31,7 @@ local function rank(p)
  return p.rank and (p.rank.."/"..p.cap) or "Skill unknown"
 end
 local function seen(p)
+ if p.linked then return "Guild chat link • "..date("%Y-%m-%d",p.scanned) end
  if p.scanned==0 then return #p.known>0 and "Learned recipe reported" or "Recipes unreported" end
  return (p.partial and "Partial list" or "Book scan").." • "..date("%Y-%m-%d",p.scanned)
 end
@@ -191,6 +192,8 @@ local function makeFilter(parent)
     menu:CreateCheckbox("Available only",function() return available end,function() available=not available; refresh(true) end)
    end
    menu:CreateButton("Reset filters",function() profession,branch,reputation,quality,available=nil,nil,nil,nil,false; refresh(true) end)
+   menu:CreateCheckbox("Import guild profession links",function() return ns.db.settings.importGuildLinks == true end,
+    function() ns.SetLinkImport(not ns.db.settings.importGuildLinks) end)
   end)
  end)
 end

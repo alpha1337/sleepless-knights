@@ -8,6 +8,14 @@ Each participating character checks catalog spell IDs against their own spellboo
 
 The catalog is English. The recipe rows carry the profession, name, learning skill where recorded, acquisition type, tools or station, materials, teaching item ID, output item ID, crafting spell ID, and output name. Some client spell records have uncertain obtainability. Positive learned records discovered by the guild appear even without a bundled catalog row. Offline availability is based on the last scan. Branch and reputation annotations are partial, with Leatherworking as the pilot. Branch filters for other professions apply to the member directory.
 
+## Share a profession through guild chat
+
+Members can contribute without installing the addon. Open your profession, start a guild chat message with `/g`, use the profession window's link button to insert your book, and send the message.
+
+On one character running the addon, open `/skcraft` → **Filter** and enable **Import guild profession links** before the link is posted. Open the guildmate's link within 15 minutes. A local chat message confirms the number of learned recipes imported. Other members running version 0.4.0 or later receive the result through guild sync, including when they log in later. The option controls local capture and is off by default.
+
+The member directory labels these reports **Guild chat link**. To update a report after learning recipes, post and open a fresh link. A newer complete scan from the crafter takes precedence. The game must be able to load the linked book and identify its owner.
+
 ## Data and third-party code
 
 - The main catalog uses client data build 1.60.1.70888 from the [Profit export](https://github.com/ExcEssIv3/profit/tree/bbf0b653f8c14544e77d261fc2cb8b4606656b69/export). See Catalog-LICENSE.txt. The generator uses item and spell facts and omits the export's separate Zockify guide fields.
