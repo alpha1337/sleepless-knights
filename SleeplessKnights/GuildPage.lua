@@ -65,7 +65,7 @@ local function attach()
  page:Hide()
  tab=CreateFrame("CheckButton","SleeplessKnightsGuildTab",host,"RightSideTabTemplate")
  tab:SetFrameLevel(510); tab.Icon:SetTexture("Interface\\Icons\\INV_Misc_Book_09")
- tab.tooltip="Guild crafting book"
+ tab.tooltip="Guild professions and Onyxia attunement"
  tab:HookScript("OnClick",function() if page:IsShown() then close(true) else open() end end)
  GuildWindowAddonPanels=GuildWindowAddonPanels or {}
  table.insert(GuildWindowAddonPanels,{id="SleeplessKnights",order=90,tab=tab,Close=function()

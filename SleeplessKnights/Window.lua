@@ -6,7 +6,7 @@ local selected, offset, selectedKey = nil, 0, nil
 local count, rowHeight = 14, 23
 local refresh, render, selectRow
 local crafterPanel, showCrafters, drawCrafters
-local quality
+local quality, filterButton
 local qualities={[0]="Poor","Common","Uncommon","Rare","Epic","Legendary","Artifact","Heirloom","WoW Token"}
 local function rarity(recipe)
  return qualities[recipe[13]] or "No item rarity"
@@ -84,6 +84,9 @@ selectRow=function(row)
   lines[#lines+1]=ns.requirements[r[9]] or (r[4]=="item" and "Teaching item" or r[4])
   lines[#lines+1]="\n"..row.coverage
   url="https://www.wowhead.com/forever/"..(r[7]>0 and ("item="..r[7]) or ("spell="..r[9]))
+ elseif row and row.attunement then
+  texture=ns.Try(C_Item and C_Item.GetItemIconByID,16309) or texture
+  lines=ns.OnyxiaDetails(row.report)
  elseif row then
   local p=row.member
   lines={row.group,rank(p.skill).." • "..(p.online and "Online" or "Offline"),seen(p.skill),"\n|cffffd100Known recipes|r"}
@@ -121,6 +124,7 @@ render=function()
     local online=row.owners.onlineCount or 0
     local color=online>0 and "|cff80dc80" or "|cffaaaaaa"
     b.mark:SetText(color..online.." online|r")
+   elseif row.attunement then b.mark:SetText(row.online and "|cff80dc80Online|r" or "Offline")
    else b.mark:SetText(rank(row.member.skill)) end
   end
  end
@@ -130,6 +134,7 @@ refresh=function(reset)
  local people,owners,extras,coverage=ns.Directory()
  local query=search:GetText() or ""
  local items,known={},0
+ filterButton:SetShown(mode~="Onyxia")
  if mode=="Recipes" then
   local function add(r)
    local prof=ns.professions[r[1]]
@@ -152,6 +157,18 @@ refresh=function(reset)
   for _,r in ipairs(ns.catalog) do add(r) end
   for _,r in pairs(extras) do add(r) end
   table.sort(items,function(a,b) if a.text~=b.text then return a.text<b.text end return a.key<b.key end)
+ elseif mode=="Onyxia" then
+  local guild=ns.Data.CurrentGuild(false)
+  for guid,member in pairs(ns.Roster.members) do
+   local record=guild and guild.members[guid]
+   local report=record and record.onyxia
+   local status=ns.OnyxiaStatus(report)
+   if ns.Matches(member.n.." "..status,query) then
+    items[#items+1]={attunement=true,report=report,group=status,key=guid,text=member.n,online=member.on}
+    if status=="Attuned" then known=known+1 end
+   end
+  end
+  table.sort(items,function(a,b) return a.text<b.text end)
  else
   for _,p in ipairs(people) do
    local prof=ns.professions[p.prof] or "Professions unreported"
@@ -169,8 +186,10 @@ refresh=function(reset)
  end
  offset=reset and 0 or math.max(0,math.min(offset,#flat-count))
  scroll:SetMinMaxValues(0,math.max(1,#flat-count)); scroll:SetValue(offset); scroll:SetShown(#flat>count)
- bar:SetMinMaxValues(0,math.max(1,#items)); bar:SetValue(mode=="Recipes" and known or #items)
- barText:SetText(mode=="Recipes" and ("%s • %d of %d recipes known in guild"):format(profession or "All professions",known,#items) or ("%d profession entries"):format(#items))
+ bar:SetMinMaxValues(0,math.max(1,#items)); bar:SetValue(mode=="Guild members" and #items or known)
+ if mode=="Onyxia" then barText:SetText(("Onyxia • %d of %d members attuned"):format(known,#items))
+ elseif mode=="Recipes" then barText:SetText(("%s • %d of %d recipes known in guild"):format(profession or "All professions",known,#items))
+ else barText:SetText(("%d profession entries"):format(#items)) end
  selectRow(nextSelection); render()
 end
 local function makeFilter(parent)
@@ -268,19 +287,19 @@ local function create(parent)
  parent:HookScript("OnSizeChanged",fit); fit()
  art(view,"Profession-Background-Overview")
  bar=CreateFrame("StatusBar",nil,view)
- bar:SetPoint("TOPLEFT",17,-15); bar:SetSize(472,21)
+ bar:SetPoint("TOPLEFT",17,-15); bar:SetSize(382,21)
  bar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar"); bar:SetStatusBarColor(0.55,0.39,0.13)
  art(bar,"Professions-skillbar-bg"); art(bar,"Professions-skillbar-frame","OVERLAY")
  barText=bar:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall"); barText:SetPoint("CENTER")
- for i,v in ipairs({"Recipes","Guild members"}) do
-  button(view,v,493+(i-1)*105,-13,103,function()
+ for i,v in ipairs({"Recipes","Guild members","Onyxia"}) do
+  button(view,v,403+(i-1)*109,-13,107,function()
    mode=v; selectedKey=nil; search:SetText(""); refresh(true)
   end)
  end
  search=CreateFrame("EditBox",nil,view,"SearchBoxTemplate")
  search:SetAutoFocus(false); search:SetPoint("TOPLEFT",24,-51); search:SetSize(202,22)
  search:HookScript("OnTextChanged",function() refresh(true) end)
- makeFilter(view)
+ filterButton=makeFilter(view)
  local list=CreateFrame("Frame",nil,view); list:SetPoint("TOPLEFT",10,-87); list:SetSize(325,330)
  art(list,"Professions-background-summarylist")
  scroll=CreateFrame("Slider",nil,list)

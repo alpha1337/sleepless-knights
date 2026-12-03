@@ -19,6 +19,10 @@ function pack.WriteRecord(writer, guid, record)
   for _, n in ipairs({id,p.rank,p.cap,p.branch,p.scanned,p.partial and 1 or 0}) do body:UInt(n) end
   pack.WriteList(body,p.known)
  end
+ local a=record.onyxia
+ if a then
+  for _,v in ipairs({a.route,a.done,a.active,a.amulet,a.checked}) do body:UInt(v) end
+ end
  writer:Str(body:Result())
 end
 
@@ -31,6 +35,9 @@ function pack.ReadRecord(reader)
   local id = b:UInt()
   if r.skills[id] then error("Duplicate profession") end
   r.skills[id] = {rank=b:UInt(),cap=b:UInt(),branch=b:UInt(),scanned=b:UInt(),partial=b:UInt()==1,known=pack.ReadList(b,5000)}
+ end
+ if not b:AtEnd() then
+  r.onyxia={route=b:UInt(),done=b:UInt(),active=b:UInt(),amulet=b:UInt(),checked=b:UInt()}
  end
  return guid,r
 end
@@ -50,10 +57,23 @@ function data.CleanRecord(record, now)
   end
   clean.skills[id]={rank=p.rank,cap=p.cap,branch=p.branch,scanned=p.scanned,partial=p.partial==true,known=list}
  end
+ if ns.ValidOnyxia(record.onyxia,record.t) then
+  local a=record.onyxia
+  clean.onyxia={route=a.route,done=a.done,active=a.active,amulet=a.amulet,checked=a.checked}
+ end
  return clean
 end
+-- Older clients relay the profession portion of a record. Preserve any
+-- separately dated attunement report already received from a newer client.
+function data.CarryMissing(kept,other)
+ local a=other.onyxia
+ if a and a.checked<=kept.t and (not kept.onyxia or kept.onyxia.checked<a.checked) then
+  kept.onyxia=a
+  return true
+ end
+end
 function data.Stats(record)
- local count=0
+ local count=record.onyxia and 1 or 0
  for _,p in pairs(record.skills or {}) do count=count+#p.known end
  return count
 end

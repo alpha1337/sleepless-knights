@@ -18,6 +18,12 @@ On one character running the addon, open `/skcraft` → **Filter** and enable **
 
 The member directory labels these reports **Guild chat link**. To update a report after learning recipes, post and open a fresh link. A newer complete scan from the crafter takes precedence. The game must be able to load the linked book and identify its owner.
 
+## Onyxia attunement
+
+Open the guild book and select **Onyxia**. Select a member to see their faction's quest checklist, last check time and whether they carried the Drakefire Amulet at that check. Use the search box to find a character or status. Every guild member appears, including offline characters. Each character needs to log in with version 0.5.0 or later to report. Members with no report appear as **Unreported**. Offline members retain their last reported status.
+
+The addon checks your character's quest log and completed quests, and counts item 16309 in bags and equipped gear. Turning in the final quest or carrying the amulet confirms attunement. A character who finished the chain can still need to retrieve the amulet before raiding. The Alliance and Horde routes follow [Blizzard’s Forever raid overview](https://worldofwarcraft.blizzard.com/en-gb/news/24303009).
+
 ## Data and third-party code
 
 - The main catalog uses client data build 1.60.1.70888 from the [Profit export](https://github.com/ExcEssIv3/profit/tree/bbf0b653f8c14544e77d261fc2cb8b4606656b69/export). See Catalog-LICENSE.txt. The generator uses item and spell facts and omits the export's separate Zockify guide fields.

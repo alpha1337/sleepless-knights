@@ -142,6 +142,40 @@ for _,q in ipairs({"Azeroth Commerce Friendly","Timbermaw Honored","Dragonscale"
  assert(hits>0,q)
 end
 assert(#owners(bob,19097)==1 and #owners(bob,23703)==0,"sync learned recipes only")
+-- Exercise both quest routes, including reports on a character with no
+-- professions. Missing APIs on another client must leave it unreported.
+local function questLog(c,done,active)
+ c.env.C_QuestLog={IsQuestFlaggedCompleted=function(id) return done[id]==true end,
+  IsOnQuest=function(id) return active[id]==true end}
+ world:FireEvent(c,"QUEST_LOG_UPDATE")
+end
+local done,active={[99435]=true},{[6501]=true}
+questLog(alice,done,active)
+bob.faction="Horde"
+questLog(bob,{}, {})
+world:RunFor(125)
+click("Onyxia")
+assert(findRow("Doran").group=="Unreported" and findRow("Borin").group=="Not started")
+local report=findRow("Asha").report
+assert(findRow("Asha").group=="In progress" and report.route==1)
+local details=table.concat(bob.ns.OnyxiaDetails(report),"\n")
+assert(details:find("The Great Masquerade • Complete",1,true) and details:find("The Dragon's Eye • In quest log",1,true))
+questLog(bob,{[98325]=true},{[4903]=true})
+world:RunFor(3)
+assert(findRow("Borin").group=="In progress" and findRow("Borin").report.route==2)
+done[6502]=true
+world:FireEvent(alice,"QUEST_TURNED_IN",6502)
+bob.bags={[16309]=1}
+world:FireEvent(bob,"BAG_UPDATE_DELAYED")
+world:RunFor(125)
+assert(findRow("Asha").group=="Attuned" and findRow("Asha").report.amulet==1,"finished chain, amulet absent")
+assert(findRow("Borin").group=="Attuned" and findRow("Borin").report.amulet==2,"amulet carried")
+local oldRelay=bob.ns.Data.CleanRecord(bob.ns.Data.CurrentGuild(false).members[alice.ns.playerGUID])
+oldRelay.onyxia=nil
+assert(bob.ns.Data.Accept(bob.ns.Roster.guildKey,alice.ns.playerGUID,oldRelay,true))
+world:RunFor(1)
+assert(findRow("Asha").group=="Attuned","an older-format copy preserves the last known attunement")
+click("Guild members")
 alice.noAllRecipeIDs=true
 world:OpenProfession(alice,165,{23703},{23703})
 world:RunFor(120)
@@ -154,9 +188,12 @@ world:Logout(alice)
 world:Login(cara)
 world:RunFor(180)
 assert(#owners(cara,23703)==1 and not owners(cara,23703)[1].online,"relay offline crafter")
+local function aliceReport(c) return c.ns.Data.CurrentGuild(false).members[alice.ns.playerGUID].onyxia end
+assert(cara.ns.OnyxiaStatus(aliceReport(cara))=="Attuned","offline attunement relay")
 assert(owners(cara,23703).onlineCount==0,"offline owner counts as known but not online")
 world:Logout(cara); world:Login(cara); world:RunFor(5)
 assert(#owners(cara,23703)==1,"saved offline crafter")
+assert(cara.ns.OnyxiaStatus(aliceReport(cara))=="Attuned","attunement survives reload")
 world:RemoveMember(alice.key); world:RosterChanged(); world:RunFor(10)
 assert(#owners(cara,23703)==0,"departed crafter excluded")
 -- Doran has no addon client. Only a guild post and the matching loaded book
