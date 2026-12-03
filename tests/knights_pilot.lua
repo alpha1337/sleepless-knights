@@ -1,0 +1,145 @@
+-- Lua 5.1. Pass the pinned LibGuildSync checkout path (see SOURCES.md).
+LIB_PATH=assert(arg[1])
+ADDON_PATH="SleeplessKnights"
+ADDON_NAME="SleeplessKnights"
+local H=dofile(LIB_PATH.."/Tests/harness.lua")
+local world=H.NewWorld({seed=7})
+world.guildName="Sleepless Knights"
+local function client(name,skills)
+ return world:NewClient(name,{addons={H.MAIN},professions=skills or {}})
+end
+local alice=client("Asha",{{sl=165,r=290,m=300,spell=2108}})
+alice.knownSpells={[10660]=true,[19097]=true}
+local bob=client("Borin")
+local cara=client("Cara")
+local _,doranGuid=world:AddMember("Doran",nil,{})
+world:Login(alice)
+world:Login(bob)
+world:RunFor(5)
+world:RunFor(120)
+local function owners(c,id)
+ local _,byID=c.ns.Directory()
+ return byID["165/"..id] or {}
+end
+local function clean()
+ assert(#world.errors==0,table.concat(world.errors,"\n"))
+end
+clean()
+assert(#owners(bob,19097)==1 and #owners(bob,23703)==0,"login sync before any book was opened")
+assert(owners(bob,19097)[1].skill.partial,"login discoveries marked partial")
+world:OpenProfession(alice,165,{19097,23703},{19097})
+world:RunFor(120)
+assert(not owners(bob,19097)[1].skill.partial,"book reconciles full list")
+-- Supply the widget geometry methods outside the sync harness's UI subset.
+H.TemplateRegions.BasicFrameTemplateWithInset={TitleText="FontString"}
+H.FrameMethods.GetFontString=function(self) return self:CreateFontString() end
+H.FrameMethods.GetParent=function(self) return self._parent end
+H.FrameMethods.GetStringHeight=function() return 40 end
+H.NoOpMethods.SetVerticalScroll=true
+H.NoOpMethods.EnableMouseWheel=true
+H.NoOpMethods.SetMinMaxValues=true
+for _,name in ipairs({"SetThumbTexture","SetValueStep","SetOrientation","SetObeyStepOnDrag"}) do H.NoOpMethods[name]=true end
+H.FrameMethods.GetThumbTexture=function(self) return self:CreateTexture() end
+bob.env.CommunitiesFrame=H.FakeCommunities(bob)
+world:FireEvent(bob,"ADDON_LOADED","Blizzard_Communities")
+bob.env.SleeplessKnightsGuildTab:GetScript("OnClick")(bob.env.SleeplessKnightsGuildTab)
+assert(bob.env.SleeplessKnightsGuildPage:IsShown(),"guild side tab opens embedded page")
+bob.env.CommunitiesFrame:SetDisplayMode("Chat")
+assert(not bob.env.SleeplessKnightsGuildPage:IsShown(),"Blizzard tab restores native page")
+bob.env.SlashCmdList.SLEEPLESSKNIGHTS("devilsaur leggings")
+local function findButton(text)
+ for _,frame in ipairs(bob.created) do
+  if frame._text==text and frame:IsShown() then return frame end
+ end
+end
+local function findRow(text)
+ for _,frame in ipairs(bob.created) do
+  if frame.row and frame.row.text==text and frame:IsShown() then return frame.row end
+ end
+end
+assert(findRow("Devilsaur Leggings").status:find("Available"),"catalog search through /skcraft")
+local function click(text)
+ local b=assert(findButton(text),text)
+ b:GetScript("OnClick")(b)
+end
+-- One popular recipe with more owners than fit in the guild card.
+local guild=bob.ns.Data.CurrentGuild(false)
+local roster=bob.ns.Roster.members
+for i=1,60 do
+ local key="test-crafter-"..i
+ roster[key]={n=("Crafter %02d"):format(i),on=i<=12}
+ guild.members[key]={skills={[165]={rank=300,cap=300,branch=10660,scanned=0,known={19097}}}}
+end
+bob.ns.Fire("DataChanged")
+local recipe=findRow("Devilsaur Leggings")
+assert(recipe.owners.onlineCount==13 and #recipe.owners==61,"only online owners counted")
+click("Guild crafters (61)")
+click("Next")
+assert(findButton("Previous"),"can page forward through owners")
+click("Show online only")
+assert(not findButton("Previous"),"online filter restarts at first page")
+click("Next")
+assert(not findButton("Next"),"only two pages for 13 online owners")
+local ownerSearch
+for _,f in ipairs(bob.created) do
+ if f._template=="SearchBoxTemplate" and f:GetParent()==findButton("Show all crafters"):GetParent() then ownerSearch=f end
+end
+assert(ownerSearch,"crafter name search")
+ownerSearch:SetText("Crafter 12")
+ownerSearch:GetScript("OnTextChanged")(ownerSearch)
+assert(not findButton("Next") and not findButton("Previous"),"name search narrows active filter and resets page")
+click("Back to recipe")
+for i=1,60 do
+ local key="test-crafter-"..i
+ guild.members[key],roster[key]=nil,nil
+end
+bob.ns.Fire("DataChanged")
+local menu
+bob.env.MenuUtil={CreateContextMenu=function(b,build) menu=H.NewMenuDescription(); build(b,menu) end}
+local function entry(sub,text)
+ for _,opt in ipairs(sub.entries) do if opt.text==text then return opt end end
+ error(text)
+end
+click("Filter")
+entry(entry(menu,"Item rarity"),"Common").setSelected()
+assert(not findRow("Devilsaur Leggings"),"common filter excludes rare output")
+click("Filter")
+entry(entry(menu,"Item rarity"),"Rare").setSelected()
+assert(findRow("Devilsaur Leggings"),"rare filter includes rare output")
+click("Filter")
+entry(menu,"Reset filters").callback()
+bob.env.C_Club={GetGuildClubId=function() return 1 end,GetClubMembers=function() return {1} end,
+ GetMemberInfo=function() return {guid=doranGuid,profession1ID=165,profession1Rank=1} end}
+bob.ns.RefreshNative()
+local rosterButton=assert(findButton("Guild members"))
+rosterButton:GetScript("OnClick")(rosterButton)
+assert(findRow("Asha").group=="Leatherworking / Tribal" and findRow("Asha").member.skill.rank==290,"roster shows skill and specialization")
+assert(findRow("Doran").group=="Leatherworking / Branch unreported" and findRow("Doran").member.skill.rank==nil,"non-user profession only")
+for _,q in ipairs({"Azeroth Commerce Friendly","Timbermaw Honored","Dragonscale","Elemental"}) do
+ local hits=0
+ for _,r in ipairs(bob.ns.catalog) do
+  if bob.ns.Matches((bob.ns.requirements[r[9]] or "").." "..(bob.ns.recipeBranch[r[2]] or ""),q) then hits=hits+1 end
+ end
+ assert(hits>0,q)
+end
+assert(#owners(bob,19097)==1 and #owners(bob,23703)==0,"sync learned recipes only")
+alice.noAllRecipeIDs=true
+world:OpenProfession(alice,165,{23703},{23703})
+world:RunFor(120)
+assert(#owners(bob,19097)==1 and #owners(bob,23703)==1,"filtered scan preserves older knowledge")
+alice.noAllRecipeIDs=false
+world:OpenProfession(alice,165,{19097,23703},{23703})
+world:RunFor(120)
+assert(#owners(bob,19097)==0,"complete newer list replaces old one")
+world:Logout(alice)
+world:Login(cara)
+world:RunFor(180)
+assert(#owners(cara,23703)==1 and not owners(cara,23703)[1].online,"relay offline crafter")
+assert(owners(cara,23703).onlineCount==0,"offline owner counts as known but not online")
+world:Logout(cara); world:Login(cara); world:RunFor(5)
+assert(#owners(cara,23703)==1,"saved offline crafter")
+world:RemoveMember(alice.key); world:RosterChanged(); world:RunFor(10)
+assert(#owners(cara,23703)==0,"departed crafter excluded")
+clean()
+print("Guild sync, learned-only, filtered scan, replacement, relay, reload and departure passed.")
+

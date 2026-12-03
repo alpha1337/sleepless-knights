@@ -1,0 +1,23 @@
+# Sleepless Knights Guild Professions 0.3.0
+
+The number beside a recipe counts online guild members with a learned record. The Guild crafters button opens a name search and a paged list, sorted online first. Use its All crafters / Online only toggle to narrow the list. Under Filter, Item rarity matches the quality of the crafted item. “No item rarity” includes enchants without a resulting item and outputs whose quality is unrecorded.
+
+Open Guild & Communities, select Sleepless Knights, and click the book tab on the right. Type `/skcraft` to open the same page or `/skcraft devilsaur` to search. Filter to a profession to browse its recipe categories. Expand a heading or select a recipe for its reagents and crafters.
+
+Each participating character checks catalog spell IDs against their own spellbook in small batches after login. Confirmed spells in a single profession can be shared immediately. An initial background list is partial. Opening your own profession book reconciles missing entries and removes obsolete ones. A filtered book preserves entries outside the filter. Guildmates without the addon can appear with basic profession information. Offline owners remain searchable from the last received record.
+
+The catalog is English. The recipe rows carry the profession, name, learning skill where recorded, acquisition type, tools or station, materials, teaching item ID, output item ID, crafting spell ID, and output name. Some client spell records have uncertain obtainability. Positive learned records discovered by the guild appear even without a bundled catalog row. Offline availability is based on the last scan. Branch and reputation annotations are partial, with Leatherworking as the pilot. Branch filters for other professions apply to the member directory.
+
+## Data and third-party code
+
+- The main catalog uses client data build 1.60.1.70888 from the [Profit export](https://github.com/ExcEssIv3/profit/tree/bbf0b653f8c14544e77d261fc2cb8b4606656b69/export). See Catalog-LICENSE.txt. The generator uses item and spell facts and omits the export's separate Zockify guide fields.
+- Nine camping spells for Fishing, Skinning and Herbalism use game record IDs and material counts from [decoded Forever client data](https://github.com/MAF2414/wow-forever-talents/blob/bab6cc7556feb95978c11ecb64aaa403a1bf19dd/docs/professions-data.json), build 1.60.1.69876. Current availability of every catalog row has not been audited in game.
+- Pilot metadata was checked on December 2, 2026 against Wowhead's [Forever Leatherworking guide](https://www.wowhead.com/forever/guide/professions/leatherworking-overview-trainer-locations-recipes), [Alliance commerce guide](https://www.wowhead.com/forever/guide/azeroth-commerce-authority-reputation-professions), [Horde logistics guide](https://www.wowhead.com/forever/guide/durotar-supply-and-logistics-reputation-professions), [Skirmisher's pattern](https://www.wowhead.com/forever/item=252902), and [Timbermaw pattern](https://www.wowhead.com/forever/item=19326). Select the URL in a recipe detail to copy it.
+- Lib/ embeds the MIT-licensed [LibGuildSync 0.3.0](https://github.com/Nedyar/LibGuildSync/tree/c1f4285914292a5501d0d41446651aaf437062c1). Its original notice is in Lib/LICENSE. Local changes isolate the library inside this addon and limit its roster and sync to Sleepless Knights. Each installation saves its own guild data; online peers exchange revisions over addon messages.
+
+## Pilot checks
+
+In the project, regenerate Catalog.lua with `py tools/build_knights_catalog.py`. Run `lua5.1 tests/knights_pilot.lua PATH_TO_PINNED_LIBGUILDSYNC_CHECKOUT` to exercise the production files with the library's simulated WoW clients.
+
+In Forever, have a first-time participant log in with the addon and keep their book closed. After guild sync, compare a second member's recipe results before and after the crafter opens their profession. Switch between Chat, Roster and the book, then close and reopen the guild frame. Check that a linked profession never overwrites the viewer's own knowledge.
+

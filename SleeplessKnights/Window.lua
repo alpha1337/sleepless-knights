@@ -1,0 +1,322 @@
+local _, ns = ...
+local view, host, search, scroll, card, cardArt, detailScroll, icon, title, body, link, bar, barText
+local buttons, flat, collapsed = {}, {}, {}
+local mode, profession, branch, reputation, available = "Recipes", nil, nil, nil, false
+local selected, offset, selectedKey = nil, 0, nil
+local count, rowHeight = 14, 23
+local refresh, render, selectRow
+local crafterPanel, showCrafters, drawCrafters
+local quality
+local qualities={[0]="Poor","Common","Uncommon","Rare","Epic","Legendary","Artifact","Heirloom","WoW Token"}
+local function rarity(recipe)
+ return qualities[recipe[13]] or "No item rarity"
+end
+local function label(parent,font,x,y)
+ local s=parent:CreateFontString(nil,"OVERLAY",font)
+ s:SetPoint("TOPLEFT",x,y); s:SetJustifyH("LEFT"); return s
+end
+local function art(parent,atlas,layer)
+ local t=parent:CreateTexture(nil,layer or "BACKGROUND")
+ t:SetAllPoints(); t:SetAtlas(atlas); return t
+end
+local function button(parent,text,x,y,w,fn)
+ local b=CreateFrame("Button",nil,parent,"UIPanelButtonTemplate")
+ b:SetPoint("TOPLEFT",x,y); b:SetSize(w,22); b:SetText(text); b:SetScript("OnClick",fn)
+ return b
+end
+local function professionBranch(r)
+ if r[1]==165 then return ns.recipeBranch[r[2]] or (ns.generalLeatherworking[r[9]] and "General" or "Branch unverified") end
+end
+local function rank(p)
+ return p.rank and (p.rank.."/"..p.cap) or "Skill unknown"
+end
+local function seen(p)
+ if p.scanned==0 then return #p.known>0 and "Learned recipe reported" or "Recipes unreported" end
+ return (p.partial and "Partial list" or "Book scan").." • "..date("%Y-%m-%d",p.scanned)
+end
+local function groupRows(items)
+ local groups,keys={},{}
+ for _,row in ipairs(items) do
+  if not groups[row.group] then groups[row.group]={}; keys[#keys+1]=row.group end
+  table.insert(groups[row.group],row)
+ end
+ table.sort(keys)
+ flat={}
+ for _,g in ipairs(keys) do
+  table.insert(flat,{header=true,group=g,text=g})
+  if not collapsed[mode..g] then
+   for _,row in ipairs(groups[g]) do table.insert(flat,row) end
+  end
+ end
+end
+selectRow=function(row)
+ local changed=selectedKey~=(row and row.key)
+ if changed or not (row and row.recipe) then crafterPanel:Hide() end
+ selected=row; selectedKey=row and row.key
+ local lines,url,texture={},nil,134400
+ local name=row and row.text or "No matching results"
+ local r=row and row.recipe
+ local profID=r and r[1] or (row and row.member and row.member.prof)
+ local kit=ns.professions[profID]
+ local atlas=kit and ("Profession-background-card-"..kit:gsub(" ",""))
+ cardArt:SetAtlas(atlas and C_Texture and ns.Try(C_Texture.GetAtlasInfo,atlas) and atlas or "Professions-Recipe-Background")
+ if r then
+  texture=ns.Try(C_Spell.GetSpellTexture,r[9]) or texture
+  lines={ns.professions[r[1]]..(professionBranch(r) and " • "..professionBranch(r) or ""),row.status}
+  if #row.owners>0 and #row.owners<=2 then
+   ns.SortCrafters(row.owners)
+   for _,owner in ipairs(row.owners) do
+    lines[#lines+1]=owner.name..(owner.online and "  |cff80dc80Online|r" or "  Offline")
+   end
+  end
+  if qualities[r[13]] then lines[#lines+1]="Item rarity: "..qualities[r[13]] end
+  if r[3]>0 then lines[#lines+1]="Learn at skill "..r[3] end
+  if r[5]~="" then lines[#lines+1]="Requires: "..r[5] end
+  if r[6]~="" then
+   lines[#lines+1]="\n|cffffd100Reagents|r"
+   for _,mat in ipairs(r[12] or {}) do
+    local tex=C_Item and ns.Try(C_Item.GetItemIconByID,mat[1]) or 134400
+    lines[#lines+1]=("|T%s:22:22|t  %s × %s"):format(tex or 134400,mat[2],mat[3])
+   end
+  end
+  lines[#lines+1]="\n|cffffd100Source|r"
+  lines[#lines+1]=ns.requirements[r[9]] or (r[4]=="item" and "Teaching item" or r[4])
+  lines[#lines+1]="\n"..row.coverage
+  url="https://www.wowhead.com/forever/"..(r[7]>0 and ("item="..r[7]) or ("spell="..r[9]))
+ elseif row then
+  local p=row.member
+  lines={row.group,rank(p.skill).." • "..(p.online and "Online" or "Offline"),seen(p.skill),"\n|cffffd100Known recipes|r"}
+  local names={}
+  for _,spell in ipairs(p.skill.known) do
+   local recipe=ns.Recipe(p.prof,spell)
+   table.insert(names,recipe and recipe[2] or ns.Try(C_Spell.GetSpellName,spell) or ("Spell #"..spell))
+  end
+  table.sort(names)
+  for _,n in ipairs(names) do table.insert(lines,n) end
+ end
+ icon:SetTexture(texture); icon:SetShown(row~=nil)
+ title:SetText(name); body:SetText(table.concat(lines,"\n"))
+ body:GetParent():SetHeight(math.max(90,body:GetStringHeight()+84))
+ if changed then detailScroll:SetVerticalScroll(0) end
+ link:SetText(url or ""); link:SetShown(url~=nil)
+ local hasOwners=r and #row.owners>0
+ if not hasOwners then crafterPanel:Hide() end
+ showCrafters:SetShown(hasOwners and not crafterPanel:IsShown() or false)
+ if hasOwners then showCrafters:SetText(("Guild crafters (%d)"):format(#row.owners)) end
+ detailScroll:SetShown(not crafterPanel:IsShown())
+ if hasOwners then detailScroll:SetPoint("BOTTOMRIGHT",-26,39)
+ else detailScroll:SetPoint("BOTTOMRIGHT",-26,12) end
+ if crafterPanel:IsShown() then drawCrafters(false) end
+end
+render=function()
+ offset=math.max(0,math.min(offset,#flat-count))
+ for i,b in ipairs(buttons) do
+  local row=flat[i+offset]; b.row=row; b:SetShown(row~=nil)
+  if row then
+   b.header:SetShown(row.header==true); b.active:SetShown(row==selected and not row.header)
+   b.text:SetText(row.header and ("|cffffd100"..row.text.."|r") or row.text)
+   if row.header then b.mark:SetText(collapsed[mode..row.group] and "+" or "-")
+   elseif row.recipe then
+    local online=row.owners.onlineCount or 0
+    local color=online>0 and "|cff80dc80" or "|cffaaaaaa"
+    b.mark:SetText(color..online.." online|r")
+   else b.mark:SetText(rank(row.member.skill)) end
+  end
+ end
+end
+refresh=function(reset)
+ if not view or not host:IsVisible() then return end
+ local people,owners,extras,coverage=ns.Directory()
+ local query=search:GetText() or ""
+ local items,known={},0
+ if mode=="Recipes" then
+  local function add(r)
+   local prof=ns.professions[r[1]]
+   local spec=professionBranch(r)
+   if (profession and prof~=profession) or (branch and branch~=spec) then return end
+   if quality and rarity(r)~=quality then return end
+   local requirements=ns.requirements[r[9]] or ""
+   if reputation and not ns.Matches(requirements,reputation) then return end
+   local text=table.concat({prof,r[2],r[10] or "",r[11] or "",spec or "",requirements,r[4],r[7]>0 and "pattern" or ""}," ")
+   if not ns.Matches(text,query) then return end
+   local key=r[1].."/"..r[9]; local list=owners[key] or {}
+   if #list>0 then known=known+1 elseif available then return end
+   local c=coverage[r[1]] or {0,0}
+   local status=#list==0 and "No known crafter" or ("Available • %d online / %d known"):format(list.onlineCount,#list)
+   table.insert(items,{recipe=r,key=key,owners=list,text=r[2],status=status,
+    group=profession and (r[11] and r[11]~="" and r[11] or "Other recipes") or prof,
+    coverage=("%d of %d known %s members have a complete book scan."):format(c[1],c[2],prof)})
+  end
+  for _,r in ipairs(ns.catalog) do add(r) end
+  for _,r in pairs(extras) do add(r) end
+  table.sort(items,function(a,b) if a.text~=b.text then return a.text<b.text end return a.key<b.key end)
+ else
+  for _,p in ipairs(people) do
+   local prof=ns.professions[p.prof] or "Professions unreported"
+   local spec=ns.branches[p.prof] and ns.branchNames[p.skill.branch]
+   local group=prof..(spec and " / "..spec or "")
+   if (not profession or profession==prof) and (not branch or branch==spec) and ns.Matches(p.name.." "..group.." "..rank(p.skill),query) then
+    table.insert(items,{member=p,key=p.guid.."/"..(p.prof or 0),group=group,text=p.name})
+   end
+  end
+ end
+ groupRows(items)
+ local nextSelection
+ for _,row in ipairs(flat) do
+  if not row.header and (not nextSelection or selectedKey==row.key) then nextSelection=row end
+ end
+ offset=reset and 0 or math.max(0,math.min(offset,#flat-count))
+ scroll:SetMinMaxValues(0,math.max(1,#flat-count)); scroll:SetValue(offset); scroll:SetShown(#flat>count)
+ bar:SetMinMaxValues(0,math.max(1,#items)); bar:SetValue(mode=="Recipes" and known or #items)
+ barText:SetText(mode=="Recipes" and ("%s • %d of %d recipes known in guild"):format(profession or "All professions",known,#items) or ("%d profession entries"):format(#items))
+ selectRow(nextSelection); render()
+end
+local function makeFilter(parent)
+ return button(parent,"Filter",238,-51,94,function(b)
+  MenuUtil.CreateContextMenu(b,function(_,menu)
+   local function choices(group,all,opts,current,set)
+    local sub=menu:CreateButton(group)
+    local function option(text,value)
+     sub:CreateRadio(text,function() return current==value end,function() set(value); refresh(true) end)
+    end
+    option(all,nil)
+    for _,v in ipairs(opts) do option(v,v) end
+   end
+   local names={}; for _,n in pairs(ns.professions) do table.insert(names,n) end; table.sort(names)
+   choices("Profession","All professions",names,profession,function(v) profession=v end)
+   choices("Specialization","All branches",{"Tribal","Elemental","Dragonscale","General","Branch unverified","Branch unreported","Unspecialized","Armorsmith","Weaponsmith","Axesmith","Hammersmith","Swordsmith","Goblin","Gnomish"},branch,function(v) branch=v end)
+   if mode=="Recipes" then
+    choices("Item rarity","All rarities",{"Poor","Common","Uncommon","Rare","Epic","Legendary","Artifact","Heirloom","No item rarity"},quality,function(v) quality=v end)
+    choices("Reputation","All reputations",{"Azeroth Commerce Authority","Durotar Supply and Logistics","Timbermaw Hold","Friendly","Honored"},reputation,function(v) reputation=v end)
+    menu:CreateCheckbox("Available only",function() return available end,function() available=not available; refresh(true) end)
+   end
+   menu:CreateButton("Reset filters",function() profession,branch,reputation,quality,available=nil,nil,nil,nil,false; refresh(true) end)
+  end)
+ end)
+end
+local function createCrafterPanel()
+ crafterPanel=CreateFrame("Frame",nil,card)
+ crafterPanel:SetAllPoints(); crafterPanel:Hide()
+ local caption=label(crafterPanel,"GameFontNormalLarge",12,-12); caption:SetWidth(360); caption:SetWordWrap(false)
+ local summary=label(crafterPanel,"GameFontHighlight",12,-39)
+ local box=CreateFrame("EditBox",nil,crafterPanel,"SearchBoxTemplate")
+ box:SetPoint("TOPLEFT",22,-65); box:SetSize(195,22); box:SetAutoFocus(false)
+ local onlineOnly,page=false,1
+ local pageSize=7
+ local toggle=button(crafterPanel,"",228,-65,143,function() onlineOnly=not onlineOnly; drawCrafters(true) end)
+ label(crafterPanel,"GameFontNormalSmall",14,-104):SetText("Crafter")
+ label(crafterPanel,"GameFontNormalSmall",231,-104):SetText("Skill")
+ label(crafterPanel,"GameFontNormalSmall",306,-104):SetText("Status")
+ local slots={}
+ for i=1,pageSize do
+  local y=-127-(i-1)*23
+  local name=label(crafterPanel,"GameFontHighlight",14,y)
+  name:SetWidth(209); name:SetWordWrap(false)
+  slots[i]={name=name,skill=label(crafterPanel,"GameFontHighlightSmall",231,y),status=label(crafterPanel,"GameFontHighlightSmall",306,y)}
+ end
+ local empty=label(crafterPanel,"GameFontDisable",14,-129)
+ local range=label(crafterPanel,"GameFontHighlightSmall",14,-302)
+ local prev=button(crafterPanel,"Previous",209,-295,80,function() page=page-1; drawCrafters(false) end)
+ local nextPage=button(crafterPanel,"Next",294,-295,76,function() page=page+1; drawCrafters(false) end)
+ button(crafterPanel,"Back to recipe",12,-325,133,function() crafterPanel:Hide(); selectRow(selected) end)
+ drawCrafters=function(reset)
+  if not selected or not crafterPanel:IsShown() then return end
+  local owners=selected.owners
+  ns.SortCrafters(owners)
+  local matches={}
+  for _,p in ipairs(owners) do
+   if (not onlineOnly or p.online) and ns.Matches(p.name,box:GetText() or "") then matches[#matches+1]=p end
+  end
+  page=math.max(1,math.min(reset and 1 or page,math.ceil(#matches/pageSize)))
+  local start=(page-1)*pageSize
+  caption:SetText(selected.text); summary:SetText(("Guild crafters: %d online / %d known"):format(owners.onlineCount,#owners))
+  toggle:SetText(onlineOnly and "Show all crafters" or "Show online only")
+  for i,slot in ipairs(slots) do
+   local p=matches[start+i]
+   slot.name:SetText(p and p.name or ""); slot.skill:SetText(p and (p.skill.rank and rank(p.skill) or "Unknown") or "")
+   slot.status:SetText(p and (p.online and "|cff80dc80Online|r" or "Offline") or "")
+  end
+  empty:SetText(#matches==0 and "No matching crafters" or "")
+  range:SetText(#matches>0 and ("%d-%d of %d"):format(start+1,math.min(start+pageSize,#matches),#matches) or "")
+  prev:SetShown(page>1); nextPage:SetShown(start+pageSize<#matches)
+ end
+ box:HookScript("OnTextChanged",function() drawCrafters(true) end)
+ showCrafters=button(card,"Guild crafters",12,-327,200,function()
+  onlineOnly=false; page=1; box:SetText("")
+  detailScroll:Hide(); showCrafters:Hide(); crafterPanel:Show(); drawCrafters(true)
+ end)
+end
+local function create(parent)
+ host=parent
+ view=CreateFrame("Frame",nil,parent); view:SetSize(744,445); view:SetPoint("CENTER")
+ local function fit()
+  local scale=math.min(parent:GetWidth()/744,parent:GetHeight()/445)
+  if scale>0 then view:SetScale(scale) end
+ end
+ parent:HookScript("OnSizeChanged",fit); fit()
+ art(view,"Profession-Background-Overview")
+ bar=CreateFrame("StatusBar",nil,view)
+ bar:SetPoint("TOPLEFT",17,-15); bar:SetSize(472,21)
+ bar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar"); bar:SetStatusBarColor(0.55,0.39,0.13)
+ art(bar,"Professions-skillbar-bg"); art(bar,"Professions-skillbar-frame","OVERLAY")
+ barText=bar:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall"); barText:SetPoint("CENTER")
+ for i,v in ipairs({"Recipes","Guild members"}) do
+  button(view,v,493+(i-1)*105,-13,103,function()
+   mode=v; selectedKey=nil; search:SetText(""); refresh(true)
+  end)
+ end
+ search=CreateFrame("EditBox",nil,view,"SearchBoxTemplate")
+ search:SetAutoFocus(false); search:SetPoint("TOPLEFT",24,-51); search:SetSize(202,22)
+ search:HookScript("OnTextChanged",function() refresh(true) end)
+ makeFilter(view)
+ local list=CreateFrame("Frame",nil,view); list:SetPoint("TOPLEFT",10,-87); list:SetSize(325,330)
+ art(list,"Professions-background-summarylist")
+ scroll=CreateFrame("Slider",nil,list)
+ scroll:SetPoint("TOPRIGHT",-4,-5); scroll:SetPoint("BOTTOMRIGHT",-4,6); scroll:SetWidth(16)
+ scroll:SetOrientation("VERTICAL"); scroll:SetValueStep(1); scroll:SetObeyStepOnDrag(true)
+ scroll:SetThumbTexture("Interface\\Buttons\\UI-ScrollBar-Knob")
+ scroll:GetThumbTexture():SetSize(19,28)
+ local track=scroll:CreateTexture(nil,"BACKGROUND"); track:SetAllPoints(); track:SetColorTexture(0,0,0,0.8)
+ scroll:SetScript("OnValueChanged",function(_,value) offset=math.floor(value+0.5); render() end)
+ for i=1,count do
+  local b=CreateFrame("Button",nil,list)
+  b:SetSize(297,rowHeight); b:SetPoint("TOPLEFT",2,-3-(i-1)*rowHeight)
+  b:EnableMouseWheel(true); b:SetScript("OnMouseWheel",function(_,delta)
+   local dest=math.max(0,math.min(#flat-count,offset-delta*3))
+   scroll:SetValue(dest)
+  end)
+  b.header=art(b,"common-button-list-collapseExpand","ARTWORK")
+  b.active=art(b,"Professions_Recipe_Active","ARTWORK"); art(b,"Professions_Recipe_Hover","HIGHLIGHT")
+  b.text=label(b,"GameFontHighlight",10,-4); b.text:SetWidth(206); b.text:SetWordWrap(false)
+  b.mark=b:CreateFontString(nil,"OVERLAY","GameFontNormalSmall"); b.mark:SetPoint("RIGHT",-6,0)
+  b:SetScript("OnClick",function(self)
+   if self.row.header then local k=mode..self.row.group; collapsed[k]=not collapsed[k]; refresh(false)
+   else selectRow(self.row); render() end
+  end)
+  buttons[i]=b
+ end
+ card=CreateFrame("Frame",nil,view); card:SetSize(386,357); card:SetPoint("TOPLEFT",348,-50)
+ cardArt=art(card,"Professions-Recipe-Background"); art(card,"common-insideframe","BORDER")
+ detailScroll=CreateFrame("ScrollFrame",nil,card,"UIPanelScrollFrameTemplate")
+ detailScroll:SetPoint("TOPLEFT",9,-11); detailScroll:SetPoint("BOTTOMRIGHT",-26,12)
+ local content=CreateFrame("Frame",nil,detailScroll); content:SetSize(338,100); detailScroll:SetScrollChild(content)
+ local portrait=CreateFrame("Button",nil,content,"CircularGiantItemButtonTemplate")
+ portrait:SetPoint("TOPLEFT",3,-2); portrait:SetSize(51,51)
+ icon=portrait.Icon
+ title=label(content,"GameFontNormalLarge",67,-12); title:SetWidth(260)
+ body=label(content,"GameFontHighlight",8,-70); body:SetWidth(323); body:SetSpacing(3)
+ createCrafterPanel()
+ link=CreateFrame("EditBox",nil,view,"InputBoxTemplate"); link:SetPoint("TOPLEFT",360,-412); link:SetSize(352,22)
+ link:SetAutoFocus(false); link:SetScript("OnEditFocusGained",link.HighlightText); link:SetScript("OnEscapePressed",link.ClearFocus)
+end
+function ns.OpenBook(parent,query)
+ if not view then create(parent) end
+ ns.RefreshNative()
+ if query and query~="" then mode="Recipes"; search:SetText(query) end
+ refresh(true)
+end
+ns.On("DataChanged",function() refresh(false) end)
+ns.On("RosterUpdated",function()
+ if host and host:IsVisible() then ns.RefreshNative(); refresh(false) end
+end)
+
