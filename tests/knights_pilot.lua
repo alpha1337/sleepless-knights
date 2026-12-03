@@ -123,6 +123,25 @@ search("agility dusky bracers")
 assert(findRow("Dusky Bracers"),"gear search reads crafted item stats")
 portrait:GetScript("OnEnter")(portrait)
 assert(tip.target=="item:7378","result icon shows crafted item")
+local modified=false
+local draft="Looking for "
+local bracers="|cff1eff00|Hitem:7378|h[Dusky Bracers]|h|r"
+local shard="|cff0070dd|Hitem:14344|h[Large Brilliant Shard]|h|r"
+local enchant="|cff71d5ff|Hspell:1248665|h[Enchant Bracer - Superior Deflection]|h|r"
+bob.env.IsModifiedClick=function(binding) return binding=="CHATLINK" and modified end
+bob.env.C_Item.GetItemInfo=function(id) return "Item",({[7378]=bracers,[14344]=shard})[id] end
+bob.env.C_Spell.GetSpellLink=function(id) if id==1248665 then return enchant end end
+bob.env.ChatFrameUtil.InsertLink=function(text)
+ if not draft then return false end
+ draft=draft..text; return true
+end
+bob.env.ChatFrameUtil.OpenChat=function(text) assert(not draft); draft=text end
+local function clickIcon(button) portrait:GetScript("OnClick")(portrait,button) end
+clickIcon("LeftButton")
+modified=true; clickIcon("RightButton")
+assert(draft=="Looking for ","ordinary and right clicks leave the message alone")
+clickIcon("LeftButton")
+assert(draft=="Looking for "..bracers,"shift-click inserts the native crafted item link into the draft")
 search("agility greater stats")
 assert(findRow("Enchant Chest - Greater Stats"),"all-stat enchant grants agility")
 search("agility grilled squid")
@@ -137,6 +156,12 @@ end
 portrait:GetScript("OnEnter")(portrait)
 assert(tip.target=="spell:1248665","enchant icon shows the spell")
 local content=portrait:GetParent()
+draft=nil; clickIcon("LeftButton")
+assert(draft==enchant,"shift-click opens a draft with the selected enchant spell link")
+content:GetScript("OnHyperlinkClick")(content,"item:14344","icon and quantity","LeftButton")
+assert(draft==enchant..shard,"shift-click inserts the reagent's native link")
+content:GetScript("OnHyperlinkClick")(content,"item:999999","uncached","LeftButton")
+assert(draft==enchant..shard,"uncached reagent leaves the draft intact")
 local foundDescription=false
 for _,frame in ipairs(labels) do
  if frame:GetParent()==content and frame._text and frame._text:find("Permanently enchant bracers") then

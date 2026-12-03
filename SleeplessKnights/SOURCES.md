@@ -6,7 +6,9 @@ The number beside a recipe counts online guild members with a learned record. Th
 
 Open Guild & Communities, select Sleepless Knights, and click the book tab on the right. Type `/skcraft` to open the same page or `/skcraft devilsaur` to search. Filter to a profession to browse its recipe categories. Expand a heading or select a recipe for its reagents and crafters.
 
-Hover over the result icon for the item or enchant tooltip. Hover over a reagent icon or name for its item tooltip. Search for Agility, Strength, Stamina, Intellect or Spirit to find gear, enchants and consumables with a positive bonus to that attribute. Combine an attribute with a profession or recipe name to narrow the results. Reputation filters use the faction or standing associated with acquiring the teaching pattern. To include patterns already learned by this character, enable **Show recipes I know**.
+Hover over the result icon for the item or enchant tooltip. Hover over a reagent icon or name for its item tooltip. Shift-click any of these to insert its link into your message. If chat is closed, a draft opens with the link.
+
+Search for Agility, Strength, Stamina, Intellect or Spirit to find gear, enchants and consumables with a positive bonus to that attribute. Combine an attribute with a profession or recipe name to narrow the results. Reputation filters use the faction or standing associated with acquiring the teaching pattern. To include patterns already learned by this character, enable **Show recipes I know**.
 
 Each participating character checks catalog spell IDs against their own spellbook in small batches after login. Confirmed spells in a single profession can be shared immediately. An initial background list is partial. Opening your own profession book reconciles missing entries and removes obsolete ones. A filtered book preserves entries outside the filter. Guildmates without the addon can appear with basic profession information. Offline owners remain searchable from the last received record.
 

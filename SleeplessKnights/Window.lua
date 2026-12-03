@@ -44,6 +44,21 @@ local function iconTooltip(owner)
  else GameTooltip:SetSpellByID(r[9]) end
  GameTooltip:Show()
 end
+local function linkToChat(mouseButton,itemID,spellID)
+ if mouseButton~="LeftButton" or not IsModifiedClick("CHATLINK") then return end
+ local chatLink
+ if itemID and itemID>0 then
+  local _,itemLink=C_Item.GetItemInfo(itemID)
+  chatLink=itemLink
+ elseif spellID then
+  chatLink=C_Spell.GetSpellLink(spellID)
+ end
+ if not chatLink then
+  ns.Print("Link data is loading. Try clicking again in a moment.")
+  return
+ end
+ if not ChatFrameUtil.InsertLink(chatLink) then ChatFrameUtil.OpenChat(chatLink) end
+end
 local function label(parent,font,x,y)
  local s=parent:CreateFontString(nil,"OVERLAY",font)
  s:SetPoint("TOPLEFT",x,y); s:SetJustifyH("LEFT"); return s
@@ -379,9 +394,17 @@ local function create(parent)
   end
  end)
  content:SetScript("OnHyperlinkLeave",hideTooltip)
+ content:SetScript("OnHyperlinkClick",function(_,linkData,_,mouseButton)
+  local itemID=tonumber(linkData:match("^item:(%d+)$"))
+  if itemID then linkToChat(mouseButton,itemID) end
+ end)
  content:HookScript("OnHide",hideTooltip)
  portrait=CreateFrame("Button",nil,content,"CircularGiantItemButtonTemplate")
  portrait:SetPoint("TOPLEFT",3,-2); portrait:SetSize(51,51)
+ portrait:SetScript("OnClick",function(_,mouseButton)
+  local recipe=selected and selected.recipe
+  if recipe then linkToChat(mouseButton,recipe[8],recipe[9]) end
+ end)
  portrait:SetScript("OnEnter",iconTooltip); portrait:SetScript("OnLeave",hideTooltip); portrait:HookScript("OnHide",hideTooltip)
  icon=portrait.Icon
  title=label(content,"GameFontNormalLarge",67,-12); title:SetWidth(260)
