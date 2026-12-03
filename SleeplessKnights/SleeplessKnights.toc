@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: Sleepless Knights | Guild Professions
 ## Notes: Guild recipe catalog and profession directory. Open with /skcraft.
-## Version: 0.4.0
+## Version: 0.4.1
 ## SavedVariables: SleeplessKnightsDB
 Lib\Locales.lua
 Lib\Core.lua

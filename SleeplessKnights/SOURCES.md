@@ -1,4 +1,6 @@
-# Sleepless Knights Guild Professions 0.3.0
+# Sleepless Knights Guild Professions
+
+The Recipes tab hides recipes your current character already knows, including recipes shared with another crafter. Enable **Filter → Show recipes I know** to include them. Your choice is saved across sessions. Guildmates can still find you as a crafter.
 
 The number beside a recipe counts online guild members with a learned record. The Guild crafters button opens a name search and a paged list, sorted online first. Use its All crafters / Online only toggle to narrow the list. Under Filter, Item rarity matches the quality of the crafted item. “No item rarity” includes enchants without a resulting item and outputs whose quality is unrecorded.
 

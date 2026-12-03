@@ -141,6 +141,7 @@ refresh=function(reset)
    local text=table.concat({prof,r[2],r[10] or "",r[11] or "",spec or "",requirements,r[4],r[7]>0 and "pattern" or ""}," ")
    if not ns.Matches(text,query) then return end
    local key=r[1].."/"..r[9]; local list=owners[key] or {}
+   if list.knownByPlayer and not ns.db.settings.showKnownRecipes then return end
    if #list>0 then known=known+1 elseif available then return end
    local c=coverage[r[1]] or {0,0}
    local status=#list==0 and "No known crafter" or ("Available • %d online / %d known"):format(list.onlineCount,#list)
@@ -190,8 +191,16 @@ local function makeFilter(parent)
     choices("Item rarity","All rarities",{"Poor","Common","Uncommon","Rare","Epic","Legendary","Artifact","Heirloom","No item rarity"},quality,function(v) quality=v end)
     choices("Reputation","All reputations",{"Azeroth Commerce Authority","Durotar Supply and Logistics","Timbermaw Hold","Friendly","Honored"},reputation,function(v) reputation=v end)
     menu:CreateCheckbox("Available only",function() return available end,function() available=not available; refresh(true) end)
+    menu:CreateCheckbox("Show recipes I know",function() return ns.db.settings.showKnownRecipes==true end,function()
+     ns.db.settings.showKnownRecipes=not ns.db.settings.showKnownRecipes
+     refresh(true)
+    end)
    end
-   menu:CreateButton("Reset filters",function() profession,branch,reputation,quality,available=nil,nil,nil,nil,false; refresh(true) end)
+   menu:CreateButton("Reset filters",function()
+    profession,branch,reputation,quality,available=nil,nil,nil,nil,false
+    ns.db.settings.showKnownRecipes=nil
+    refresh(true)
+   end)
    menu:CreateCheckbox("Import guild profession links",function() return ns.db.settings.importGuildLinks == true end,
     function() ns.SetLinkImport(not ns.db.settings.importGuildLinks) end)
   end)

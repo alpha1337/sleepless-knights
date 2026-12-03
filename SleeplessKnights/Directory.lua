@@ -69,6 +69,7 @@ function ns.Directory()
    for _,rid in ipairs(p.known) do
     local key=id.."/"..rid
     owners[key]=owners[key] or {onlineCount=0}
+    if guid==ns.playerGUID then owners[key].knownByPlayer=true end
     table.insert(owners[key],row)
     if row.online then owners[key].onlineCount=owners[key].onlineCount+1 end
     if not lookup[key] and not extras[key] then

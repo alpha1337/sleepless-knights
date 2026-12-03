@@ -100,6 +100,25 @@ local function entry(sub,text)
  for _,opt in ipairs(sub.entries) do if opt.text==text then return opt end end
  error(text)
 end
+local ownSkills=bob.ns.Data.GetOwnRecord(false).skills
+ownSkills[165]={rank=300,cap=300,branch=0,scanned=bob.ns.Now(),known={19097,23703}}
+bob.ns.Fire("DataChanged")
+assert(not findRow("Devilsaur Leggings"),"shared recipe hidden when current character knows it")
+local soloName=bob.ns.Recipe(165,23703)[2]
+bob.env.SlashCmdList.SLEEPLESSKNIGHTS(soloName)
+assert(not findRow(soloName),"recipe known only by current character hidden")
+click("Filter")
+assert(not entry(menu,"Show recipes I know").isSelected(),"default hides known recipes")
+entry(menu,"Show recipes I know").setSelected()
+assert(#findRow(soloName).owners==1,"opt-in restores own recipe")
+bob.env.SlashCmdList.SLEEPLESSKNIGHTS("devilsaur leggings")
+assert(findRow("Devilsaur Leggings").owners.onlineCount==2,"opt-in restores shared recipe with both crafters")
+click("Filter")
+entry(menu,"Reset filters").callback()
+assert(not findRow("Devilsaur Leggings") and #owners(bob,19097)==2,"reset hides own recipes and preserves guild records")
+ownSkills[165]=nil
+bob.ns.Fire("DataChanged")
+assert(#findRow("Devilsaur Leggings").owners==1,"guildmate recipe visible after ownership changes")
 click("Filter")
 entry(entry(menu,"Item rarity"),"Common").setSelected()
 assert(not findRow("Devilsaur Leggings"),"common filter excludes rare output")
