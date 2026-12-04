@@ -13,7 +13,7 @@ end
 
 local function isGuildView()
  return CommunitiesFrame and CommunitiesFrame.GuildInfoTab and CommunitiesFrame.GuildInfoTab:IsShown()
-    and ns.Plain((GetGuildInfo("player")))=="Sleepless Knights"
+    and ns.Roster.guildKey and ns.Roster.guildKey==ns.Roster.CurrentGuildKey()
 end
 
 local function open(query)
@@ -81,6 +81,7 @@ events:RegisterEvent("ADDON_LOADED")
 events:SetScript("OnEvent",function(_,_,name)
  if name=="Blizzard_Communities" or name=="SleeplessKnights" then attach() end
 end)
+ns.On("GuildChanged",function() if tab then close(true); layout() end end)
 ns.On("RosterUpdated",function() if tab then layout() else attach() end end)
 SLASH_SLEEPLESSKNIGHTS1="/skcraft"
 SlashCmdList.SLEEPLESSKNIGHTS=function(query)
@@ -90,6 +91,6 @@ SlashCmdList.SLEEPLESSKNIGHTS=function(query)
  if not CommunitiesFrame:IsShown() then
   if ToggleGuildFrame then ToggleGuildFrame() else ShowUIPanel(CommunitiesFrame) end
  end
- if not open(query) then ns.Print("Select Sleepless Knights in Guild & Communities.") end
+ if not open(query) then ns.Print("Select your guild in Guild & Communities.") end
 end
 

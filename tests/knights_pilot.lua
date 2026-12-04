@@ -4,7 +4,7 @@ ADDON_PATH="SleeplessKnights"
 ADDON_NAME="SleeplessKnights"
 local H=dofile(LIB_PATH.."/Tests/harness.lua")
 local world=H.NewWorld({seed=7})
-world.guildName="Sleepless Knights"
+world.guildName="The Night Watch"
 local function client(name,skills)
  return world:NewClient(name,{addons={H.MAIN},professions=skills or {}})
 end
@@ -321,6 +321,46 @@ world:RunFor(1)
 assert(#owners(bob,23703)==0 and #owners(bob,19097)==1,"newer firsthand scan supersedes linked book")
 world:RemoveMember(doranKey); world:RosterChanged(); world:RunFor(15)
 assert(#owners(cara,23703)==0,"departed linked crafter excluded")
+-- Move one client while its peer stays in the first guild. The harness delivers
+-- guild broadcasts to both, so addon-level separation is exercised as well.
+local firstKey=bob.ns.Roster.guildKey
+local firstGuild=bob.ns.Data.CurrentGuild(false)
+local firstRecord=firstGuild.members[bob.ns.playerGUID]
+local wireType=230
+local firstMessage=bob.ns.Sync.Begin(wireType):Result()
+local received=0
+bob.ns.Sync.handlers[wireType]=function() received=received+1 end
+local delivered
+assert(bob.ns.Comm.Send(firstMessage,"GUILD",nil,"control",function(sent) delivered=sent end))
+local secondRealm=world.guildRealm
+bob.env.GetGuildInfo=function() return "Sleepless Knights","Member",1,secondRealm end
+bob.ns.Comm.handler(firstMessage,"Cara","GUILD",bob.ns.PROTOCOL)
+assert(received==0,"old guild message ignored before roster event")
+world:FireEvent(bob,"PLAYER_GUILD_UPDATE")
+world:RunFor(10)
+assert(delivered==false,"message queued in previous guild dropped")
+local secondKey=bob.ns.Roster.guildKey
+assert(secondKey=="Sleepless Knights@"..bob.ns.NormalizeRealm(secondRealm),"existing guild key preserved")
+assert(cara.ns.Roster.guildKey==firstKey and firstKey~=secondKey)
+local secondGuild=bob.ns.Data.CurrentGuild(true)
+assert(secondGuild~=firstGuild and secondGuild.members[bob.ns.playerGUID]~=firstRecord)
+bob.ns.Comm.handler(firstMessage,"Cara","GUILD",bob.ns.PROTOCOL)
+assert(received==0,"foreign guild hash rejected even for a known sender")
+bob.ns.Comm.handler(bob.ns.Sync.Begin(wireType):Result(),"Cara","GUILD",bob.ns.PROTOCOL)
+assert(received==1,"same-guild message accepted")
+secondRealm="Another Realm"
+world:FireEvent(bob,"PLAYER_GUILD_UPDATE")
+world:RunFor(2)
+assert(bob.ns.Roster.guildKey=="Sleepless Knights@AnotherRealm" and bob.ns.Data.CurrentGuild(true)~=secondGuild)
+bob.env.GetGuildInfo=cara.env.GetGuildInfo
+world:FireEvent(bob,"PLAYER_GUILD_UPDATE")
+world:RunFor(2)
+assert(bob.ns.Data.CurrentGuild(false)==firstGuild and firstGuild.members[bob.ns.playerGUID]==firstRecord,"return restores original records")
+bob.inGuild=false
+world:FireEvent(bob,"PLAYER_GUILD_UPDATE")
+world:RunFor(2)
+assert(not bob.ns.Roster.guildKey and not bob.ns.Data.CurrentGuild(false),"guildless character has no directory")
+print("Two guilds, same-name guilds across realms, queued sends, incoming messages and guild departure passed.")
 clean()
 print("Guild sync, directory UI, guild chat import, attribution, late join, replacement, reload and departure passed.")
 

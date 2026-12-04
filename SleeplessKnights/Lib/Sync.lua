@@ -546,7 +546,7 @@ function Lib.NewSync(ns)
     -- protocol: the one the message came in, for records of an older one.
     local function OnMessage(raw, sender, _, protocol)
         local guildKey = Roster.guildKey
-        if not guildKey or not Roster.IsKnownSender(sender) then
+        if not guildKey or guildKey ~= Roster.CurrentGuildKey() or not Roster.ready or not Roster.IsKnownSender(sender) then
             return
         end
         local reader = Pack.Reader(raw)

@@ -95,19 +95,20 @@ function Roster.OnlineCount()
     return count
 end
 
-local function UpdateGuildKey()
-    local key
-    if IsInGuild() then
-        local guildName, _, _, guildRealm = GetGuildInfo("player")
-        key = Lib.Plain(guildName)
-        if not key then
-            -- Not loaded yet: keep what we had until it is.
-            return Roster.guildKey ~= nil
-        end
-        local realm = Lib.Plain(guildRealm)
-        if not realm or realm == "" then realm = GetNormalizedRealmName() or GetRealmName() end
-        key = key == "Sleepless Knights" and (key .. "@" .. Lib.NormalizeRealm(realm)) or nil
+function Roster.CurrentGuildKey()
+    if not IsInGuild() then return nil end
+    local name, _, _, realm = GetGuildInfo("player")
+    name, realm = Lib.Plain(name), Lib.Plain(realm)
+    if type(name) ~= "string" or name == "" then return nil end
+    if not realm or realm == "" then
+        realm = Lib.Plain(GetNormalizedRealmName()) or Lib.Plain(GetRealmName())
     end
+    if type(realm) ~= "string" or realm == "" then return nil end
+    return name .. "@" .. Lib.NormalizeRealm(realm)
+end
+
+local function UpdateGuildKey()
+    local key = Roster.CurrentGuildKey()
     if key ~= Roster.guildKey then
         Roster.guildKey = key
         Roster.ready = false

@@ -1,6 +1,6 @@
 # Sleepless Knights Guild Professions
 
-A guild crafting book for **Sleepless Knights** in World of Warcraft: Forever. Browse recipes, see which guildmates know them, and check how many crafters are online.
+Find out who in your guild can craft a recipe, see which crafters are online, and track Onyxia attunement. Built by Sleepless Knights for any WoW Forever guild. Each guild has its own directory.
 
 ## Install with WowUp
 

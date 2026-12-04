@@ -63,7 +63,7 @@ function Lib.NewStore(ns)
     Data.CleanName = Lib.CleanName
 
     local function IsGuildKey(key)
-        return type(key) == "string" and key ~= "" and #key <= 64 and not key:find("|", 1, true)
+        return type(key) == "string" and key ~= "" and #key <= 256 and not key:find("|", 1, true)
     end
 
     -- Records whose owner never stamped them are not shared or compared.

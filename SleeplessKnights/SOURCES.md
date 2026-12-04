@@ -4,7 +4,7 @@ The Recipes tab hides recipes your current character already knows, including re
 
 The number beside a recipe counts online guild members with a learned record. The Guild crafters button opens a name search and a paged list, sorted online first. Use its All crafters / Online only toggle to narrow the list. Under Filter, Item rarity matches the quality of the crafted item. “No item rarity” includes enchants without a resulting item and outputs whose quality is unrecorded.
 
-Open Guild & Communities, select Sleepless Knights, and click the book tab on the right. Type `/skcraft` to open the same page or `/skcraft devilsaur` to search. Filter to a profession to browse its recipe categories. Expand a heading or select a recipe for its reagents and crafters.
+Open Guild & Communities, select your guild, and click the book tab on the right. Type `/skcraft` to open the same page or `/skcraft devilsaur` to search. Filter to a profession to browse its recipe categories. Expand a heading or select a recipe for its reagents and crafters.
 
 Hover over the result icon for the item or enchant tooltip. Hover over a reagent icon or name for its item tooltip. Shift-click any of these to insert its link into your message. If chat is closed, a draft opens with the link.
 
@@ -36,7 +36,7 @@ The addon checks your character's quest log and completed quests, and counts ite
 - The main catalog uses client data build 1.60.1.70888 from the [Profit export](https://github.com/ExcEssIv3/profit/tree/bbf0b653f8c14544e77d261fc2cb8b4606656b69/export). See Catalog-LICENSE.txt. The generator uses item and spell facts and omits the export's separate Zockify guide fields.
 - Nine camping spells for Fishing, Skinning and Herbalism use game record IDs and material counts from [decoded Forever client data](https://github.com/MAF2414/wow-forever-talents/blob/bab6cc7556feb95978c11ecb64aaa403a1bf19dd/docs/professions-data.json), build 1.60.1.69876. Current availability of every catalog row has not been audited in game.
 - Pilot metadata was checked on December 2, 2026 against Wowhead's [Forever Leatherworking guide](https://www.wowhead.com/forever/guide/professions/leatherworking-overview-trainer-locations-recipes), [Alliance commerce guide](https://www.wowhead.com/forever/guide/azeroth-commerce-authority-reputation-professions), [Horde logistics guide](https://www.wowhead.com/forever/guide/durotar-supply-and-logistics-reputation-professions), [Skirmisher's pattern](https://www.wowhead.com/forever/item=252902), and [Timbermaw pattern](https://www.wowhead.com/forever/item=19326). Select the URL in a recipe detail to copy it.
-- Lib/ embeds the MIT-licensed [LibGuildSync 0.3.0](https://github.com/Nedyar/LibGuildSync/tree/c1f4285914292a5501d0d41446651aaf437062c1). Its original notice is in Lib/LICENSE. Local changes isolate the library inside this addon and limit its roster and sync to Sleepless Knights. Each installation saves its own guild data; online peers exchange revisions over addon messages.
+- Lib/ embeds the MIT-licensed [LibGuildSync 0.3.0](https://github.com/Nedyar/LibGuildSync/tree/c1f4285914292a5501d0d41446651aaf437062c1). Its original notice is in Lib/LICENSE. Local changes isolate the library inside this addon and scope its roster and sync to your current guild. Each installation keeps separate records by guild and realm. Online guildmates exchange revisions over addon messages.
 
 ## Pilot checks
 

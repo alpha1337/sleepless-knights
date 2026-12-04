@@ -197,7 +197,7 @@ function Lib.NewComm(ns)
 
     -- Sends the next chunk of message; false when it must wait.
     local function SendChunk(lane, index, message, now)
-        if not ns.Roster.guildKey or Lib.Plain((GetGuildInfo("player"))) ~= "Sleepless Knights" then
+        if not message.guildKey or message.guildKey ~= ns.Roster.CurrentGuildKey() then
             Finish(lane, index, message, false)
             return
         end
@@ -300,7 +300,7 @@ function Lib.NewComm(ns)
         for part = 0, parts - 1 do
             chunks[part + 1] = header .. Pack.Digit(part) .. Pack.Digit(parts - 1) .. body:sub(part * CHUNK + 1, (part + 1) * CHUNK)
         end
-        table.insert(queue[lane or "bulk"], { chunks = chunks, next = 1, channel = channel, target = target, onDone = onDone })
+        table.insert(queue[lane or "bulk"], { guildKey = ns.Roster.guildKey, chunks = chunks, next = 1, channel = channel, target = target, onDone = onDone })
         ticker:Show()
         return true
     end

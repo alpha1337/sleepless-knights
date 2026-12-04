@@ -4,7 +4,7 @@ local cached
 local function invalidate() cached=nil end
 ns.On("DataChanged",invalidate)
 ns.On("RosterUpdated",invalidate)
-ns.On("GuildChanged",invalidate)
+ns.On("GuildChanged",function() native={}; invalidate() end)
 local function refreshNative()
  invalidate()
  native={}
