@@ -1,10 +1,20 @@
 # Sleepless Knights Guild Professions
 
+Choose **Recipes → Filter → Ingredients only** to return only recipes that directly consume each ingredient you type. For example, `living ess` includes Transmute: Life to Earth because it consumes Living Essence. The checkbox is saved across sessions.
+
+Opening **Guild members** requests a fresh roster and reads any members already available. While the roster loads, the list can show members from the guild club. If the usual guild club ID and guild name are unavailable, the addon looks for a subscribed guild named **Sleepless Knights**. A complete guild roster still controls sync and removal of saved member records.
+
+Version 0.5.8 uses the guild club ID to keep member and recipe records together when Forever hides the guild name. If the client supplies no usable club ID, the addon uses the guild name and realm when available. Guildmates should use 0.5.8 or later together for club-ID sync. Records saved under older guild names are recovered for confirmed members once the name and roster are readable.
+
+In Recipes, type `living ess` to see recipes that consume Living Essence, including Bleakwood Hew and Alchemist's Stone. Direct uses appear first across professions, followed by indirect uses and other text matches. Search `firefin` for Fire Oil and recipes that use Fire Oil. The recipe card identifies indirect matches. Separate ingredients with commas to require each one. Ingredient matches include recipes your character knows. Profession, rarity and other selected filters still apply.
+
 The Recipes tab hides recipes your current character already knows, including recipes shared with another crafter. Enable **Filter → Show recipes I know** to include them. Your choice is saved across sessions. Guildmates can still find you as a crafter.
 
 The number beside a recipe counts online guild members with a learned record. The Guild crafters button opens a name search and a paged list, sorted online first. Use its All crafters / Online only toggle to narrow the list. Under Filter, Item rarity matches the quality of the crafted item. “No item rarity” includes enchants without a resulting item and outputs whose quality is unrecorded.
 
 Open Guild & Communities, select your guild, and click the book tab on the right. Type `/skcraft` to open the same page or `/skcraft devilsaur` to search. Filter to a profession to browse its recipe categories. Expand a heading or select a recipe for its reagents and crafters.
+
+In **Guild members**, choose **Pie chart** to see the share of reported professions and how many members of each profession are online. Search and profession or specialization filters apply to both layouts. Unreported members appear in the summary. Choose **Member list** to switch back. The addon remembers your layout.
 
 Hover over the result icon for the item or enchant tooltip. Hover over a reagent icon or name for its item tooltip. Shift-click any of these to insert its link into your message. If chat is closed, a draft opens with the link.
 

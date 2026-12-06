@@ -46,12 +46,6 @@ function ns.Data.SanitizeExtra(clean, saved)
  end
 end
 
-function ns.Data.OnPrune(guild, present)
- for key, book in pairs(guild.books or {}) do
-  if not present[book.guid] then guild.books[key] = nil end
- end
-end
-
 local function accept(book)
  if not roster.ready or not roster.members[book.guid] or not valid(book) then return end
  local guild = ns.Data.CurrentGuild(true)
@@ -64,6 +58,40 @@ local function accept(book)
  guild.books[key] = book
  ns.Data.Changed(guild)
  return true
+end
+
+local function recoverMembers(oldKey,guild,present)
+ local old = oldKey and ns.db.guilds[oldKey]
+ if not old or old == guild then return end
+ for guid, record in pairs(old.members) do
+  if present[guid] then
+   if ns.Data.MergeRecord(guild,guid,record,false) then ns.Data.Changed(guild) end
+   old.members[guid] = nil
+  end
+ end
+ for key, book in pairs(old.books or {}) do
+  if present[book.guid] then
+   accept(book)
+   old.books[key] = nil
+  end
+ end
+ if not next(old.members) and not next(old.books or {}) then ns.db.guilds[oldKey] = nil end
+end
+
+function ns.Data.OnPrune(guild, present)
+ for key, book in pairs(guild.books or {}) do
+  if not present[book.guid] then guild.books[key] = nil end
+ end
+ -- Older releases used three forms of name-based key. Recover records
+ -- only when the guild name is readable and this roster confirms the GUID.
+ local namedKey,name=roster.NamedGuildKey()
+ if name then
+  recoverMembers(name.."@",guild,present)
+  if roster.guildKey:match("^club:") then
+   recoverMembers(namedKey,guild,present)
+   recoverMembers(name.."@"..roster.guildKey,guild,present)
+  end
+ end
 end
 
 local function broadcast(book)

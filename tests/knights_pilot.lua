@@ -5,6 +5,14 @@ ADDON_NAME="SleeplessKnights"
 local H=dofile(LIB_PATH.."/Tests/harness.lua")
 local world=H.NewWorld({seed=7})
 world.guildName="The Night Watch"
+local hiddenValue={}
+local makeEnv=world.MakeEnv
+function world:MakeEnv(c)
+ local env=makeEnv(self,c)
+ env.issecretvalue=function(value) return value==hiddenValue end
+ env.C_Club={GetGuildClubId=function() return 1 end}
+ return env
+end
 local function client(name,skills)
  return world:NewClient(name,{addons={H.MAIN},professions=skills or {}})
 end
@@ -55,6 +63,8 @@ tip.SetSpellByID=function(self,id) self.target="spell:"..id end
 for _,name in ipairs({"SetThumbTexture","SetValueStep","SetOrientation","SetObeyStepOnDrag"}) do H.NoOpMethods[name]=true end
 H.FrameMethods.GetThumbTexture=function(self) return self:CreateTexture() end
 bob.env.CommunitiesFrame=H.FakeCommunities(bob)
+bob.env.CommunitiesFrame.GetSelectedClubId=function() return 1 end
+bob.env.C_Club={GetGuildClubId=function() return 1 end}
 world:FireEvent(bob,"ADDON_LOADED","Blizzard_Communities")
 bob.env.SleeplessKnightsGuildTab:GetScript("OnClick")(bob.env.SleeplessKnightsGuildTab)
 assert(bob.env.SleeplessKnightsGuildPage:IsShown(),"guild side tab opens embedded page")
@@ -115,6 +125,79 @@ local function entry(sub,text)
  error(text)
 end
 local function search(query) bob.env.SlashCmdList.SLEEPLESSKNIGHTS(query) end
+do
+ local box,slider
+ for _,frame in ipairs(bob.created) do
+  if frame._template=="SearchBoxTemplate" and frame:GetText()=="devilsaur leggings" then box=frame end
+  if frame:GetScript("OnValueChanged") and frame._type=="Slider" then slider=frame end
+ end
+ assert(box and slider,"recipe search box and results scrollbar")
+ for _,query in ipairs({"living","living ess","Living Essence"}) do
+  box:SetText(query)
+  box:GetScript("OnTextChanged")(box,true)
+  assert(findRow("Uses the ingredient directly") and findRow("Bleakwood Hew").via==0,
+   "typing "..query.." shows a blacksmithing recipe that consumes Living Essence on the first page")
+ end
+ local expected,seen={},{}
+ for _,recipe in ipairs(bob.ns.catalog) do
+  for _,mat in ipairs(recipe[12] or {}) do
+   if mat[1]==12803 then expected[recipe]=true end
+  end
+ end
+ local offset=0
+ while true do
+  for _,frame in ipairs(bob.created) do
+   local row=frame.row
+   if row and row.via==0 then seen[row.recipe]=true end
+  end
+  if findRow("Uses a crafted ingredient") or findRow("Other search matches") then break end
+  offset=offset+10
+  assert(offset<=#bob.ns.catalog,"missing end of direct ingredient matches")
+  slider:GetScript("OnValueChanged")(slider,offset)
+ end
+ for recipe in pairs(expected) do assert(seen[recipe],"missing direct use: "..recipe[2]) end
+ for recipe in pairs(seen) do assert(expected[recipe],"false direct use: "..recipe[2]) end
+ click("Filter"); entry(menu,"Ingredients only").setSelected()
+ box:SetText("living ess"); box:GetScript("OnTextChanged")(box,true)
+ local shown={}
+ local expectedCount=0
+ for _ in pairs(expected) do expectedCount=expectedCount+1 end
+ for pos=0,expectedCount+14,10 do
+  slider:GetScript("OnValueChanged")(slider,pos)
+  for _,frame in ipairs(bob.created) do
+   local row=frame.row
+   if row and row.recipe then
+    assert(expected[row.recipe] and row.via==0,"direct filter showed "..row.text)
+    shown[row.recipe]=true
+   end
+  end
+ end
+ for recipe in pairs(expected) do assert(shown[recipe],"direct filter missed "..recipe[2]) end
+ search("Firefin, Kingsblood")
+ assert(not findRow("Elixir of Fire Power"),"every comma-separated reagent must be direct")
+ search("Earth to Life")
+ assert(not findRow("Transmute: Earth to Life"),"title alone cannot match")
+ click("Filter"); entry(menu,"Reset filters").callback()
+ assert(findRow("Transmute: Earth to Life"),"reset restores title search")
+end
+local alchemy=bob.ns.Data.GetOwnRecord(false).skills
+local priorAlchemy=alchemy[171]
+alchemy[171]={rank=150,cap=225,branch=0,scanned=bob.ns.Now(),known={7837}}
+bob.ns.Fire("DataChanged")
+search("firefin")
+assert(findRow("Fire Oil").via==0,"partial ingredient search includes the player's learned Fire Oil")
+assert(findRow("Elixir of Fire Power").via==6371,"Firefin reaches elixirs through Fire Oil")
+assert(findRow("Enchant Cloak - Lesser Fire Resistance").via==6371,"ingredient search crosses professions")
+search("FireFin, Kingsblood")
+assert(findRow("Elixir of Fire Power") and not findRow("Fire Oil"),"intersect direct and indirect ingredient matches")
+alchemy[171]=priorAlchemy
+bob.ns.Fire("DataChanged")
+search("DEVILSAUR LEATHER")
+assert(findRow("Devilsaur Leggings"),"find a recipe by ingredient name")
+search("devilsaur leather,  rune thread")
+assert(findRow("Devilsaur Leggings"),"both ingredients can occur in different slots")
+search("devilsaur leather, copper bar")
+assert(not findRow("Devilsaur Leggings"),"all ingredient filters must match")
 local portrait
 for _,frame in ipairs(bob.created) do
  if frame._template=="CircularGiantItemButtonTemplate" then portrait=frame end
@@ -214,6 +297,65 @@ local rosterButton=assert(findButton("Guild members"))
 rosterButton:GetScript("OnClick")(rosterButton)
 assert(findRow("Asha").group=="Leatherworking / Tribal" and findRow("Asha").member.skill.rank==290,"roster shows skill and specialization")
 assert(findRow("Doran").group=="Leatherworking / Branch unreported" and findRow("Doran").member.skill.rank==nil,"non-user profession only")
+-- Exercise the same member rows through the chart, including a multi-profession
+-- character, a roster-only profession, search, and empty results.
+do
+ local facets={}
+ bob.env.UPPER_LEFT_VERTEX,bob.env.LOWER_LEFT_VERTEX=1,2
+ bob.env.UPPER_RIGHT_VERTEX,bob.env.LOWER_RIGHT_VERTEX=3,4
+ H.FrameMethods.SetVertexOffset=function(self,vertex,x,y)
+  facets[self]=facets[self] or {}
+  facets[self][vertex]={x,y}
+ end
+ local function visibleLabel(text)
+  for _,l in ipairs(labels) do if l:IsShown() and l:GetText()==text then return l end end
+ end
+ local function pieArea()
+  local sum=0
+  for tex,points in pairs(facets) do
+   if tex:IsShown() then
+    local a,b=points[1],points[3]
+    local area=((b[1]+1)*(a[2]+1)-(a[1]-1)*(b[2]+1))/2
+    assert(area>0,"clockwise pie triangle")
+    sum=sum+area
+   end
+  end
+  return sum
+ end
+ local skill=guild.members[alice.ns.playerGUID].skills
+ skill[185]={rank=100,cap=150,branch=0,scanned=0,known={}}
+ bob.ns.Fire("DataChanged")
+ click("Pie chart")
+ assert(findButton("Member list") and bob.ns.db.settings.memberChart)
+ assert(visibleLabel("66.7%") and visibleLabel("33.3%"),"three entries between two reported members")
+ assert(visibleLabel("4 members • 2 online • 2 unreported"),"online and coverage count distinct characters")
+ assert(math.abs(pieArea()/math.pi/101^2-1)<0.002,"slices fill the circle")
+ local box
+ for _,f in ipairs(bob.created) do
+  if f._template=="SearchBoxTemplate" and f:GetParent()==rosterButton:GetParent() then box=f end
+ end
+ local function memberSearch(text) box:SetText(text); box:GetScript("OnTextChanged")(box) end
+ memberSearch("Tribal")
+ assert(visibleLabel("100.0%") and not visibleLabel("33.3%"),"specialization search updates the pie")
+ click("Member list")
+ assert(findRow("Asha") and not findRow("Doran"),"switching back preserves the member search")
+ click("Pie chart")
+ memberSearch("Borin")
+ assert(visibleLabel("No reported professions") and pieArea()==0,"unreported member excluded from pie")
+ memberSearch("no matching character")
+ assert(visibleLabel("No matching guild members") and not visibleLabel("100.0%"),"empty view clears legend")
+ memberSearch("")
+ click("Filter"); entry(entry(menu,"Profession"),"Cooking").setSelected()
+ assert(visibleLabel("100.0%") and visibleLabel("1 member • 1 online • 0 unreported"),"profession filter applies to chart")
+ click("Filter"); entry(menu,"Reset filters").callback()
+ click("Recipes")
+ assert(not findButton("Member list"),"chart control hidden on recipes")
+ click("Guild members")
+ assert(findButton("Member list"),"remembers chart on returning")
+ click("Member list")
+ skill[185]=nil
+ bob.ns.Fire("DataChanged")
+end
 for _,q in ipairs({"Azeroth Commerce Friendly","Timbermaw Honored","Dragonscale","Elemental"}) do
  local hits=0
  for _,r in ipairs(bob.ns.catalog) do
@@ -312,7 +454,9 @@ post("Doran")
 world:OpenProfession(bob,165,{19097,23703},{23703},true)
 world:RunFor(15)
 assert(#owners(cara,19097)==0 and #owners(cara,23703)==1,"updated link replaces old snapshot on peer")
-world:Logout(bob); world:Login(bob); world:RunFor(4)
+world:Logout(bob); bob.created={}; world:Login(bob); world:RunFor(4)
+local function buildMenu(_,build) menu=H.NewMenuDescription(); build(nil,menu) end
+bob.env.MenuUtil={CreateContextMenu=buildMenu}
 assert(bob.ns.db.settings.importGuildLinks and #owners(bob,23703)==1,"setting and linked book survive reload")
 local stamp=bob.ns.Now()
 local firsthand={n="Doran",t=stamp,skills={[165]={rank=300,cap=300,branch=0,partial=false,scanned=stamp,known={19097}}}}
@@ -333,6 +477,7 @@ bob.ns.Sync.handlers[wireType]=function() received=received+1 end
 local delivered
 assert(bob.ns.Comm.Send(firstMessage,"GUILD",nil,"control",function(sent) delivered=sent end))
 local secondRealm=world.guildRealm
+bob.env.C_Club=nil
 bob.env.GetGuildInfo=function() return "Sleepless Knights","Member",1,secondRealm end
 bob.ns.Comm.handler(firstMessage,"Cara","GUILD",bob.ns.PROTOCOL)
 assert(received==0,"old guild message ignored before roster event")
@@ -353,14 +498,122 @@ world:FireEvent(bob,"PLAYER_GUILD_UPDATE")
 world:RunFor(2)
 assert(bob.ns.Roster.guildKey=="Sleepless Knights@AnotherRealm" and bob.ns.Data.CurrentGuild(true)~=secondGuild)
 bob.env.GetGuildInfo=cara.env.GetGuildInfo
+bob.env.C_Club=cara.env.C_Club
 world:FireEvent(bob,"PLAYER_GUILD_UPDATE")
 world:RunFor(2)
 assert(bob.ns.Data.CurrentGuild(false)==firstGuild and firstGuild.members[bob.ns.playerGUID]==firstRecord,"return restores original records")
+-- Forever can supply a guild name while both realm-name APIs are empty.
+local guildFrame=H.FakeCommunities(bob)
+bob.env.CommunitiesFrame=guildFrame
+local selectedClub=123
+guildFrame.GetSelectedClubId=function() return selectedClub end
+guildFrame.SelectClub=function(_,id) selectedClub=id end
+bob.env.GetGuildInfo=function() return "The Night Watch","Member",1,"" end
+bob.env.GetNormalizedRealmName=function() return "" end
+bob.env.GetRealmName=function() return "" end
+bob.env.C_Club={GetGuildClubId=function() return 123 end}
+local legacy=bob.ns.Data.GetGuild("The Night Watch@",true)
+legacy.members[bob.ns.playerGUID]=H.DeepCopy(firstRecord)
+local outsider="Player-91-000000FF"
+legacy.members[outsider]=H.DeepCopy(firstRecord)
+world:FireEvent(bob,"PLAYER_GUILD_UPDATE")
+world:RunFor(2)
+assert(bob.ns.Roster.guildKey=="club:123")
+assert(bob.ns.Data.CurrentGuild(false).members[bob.ns.playerGUID],"restored existing member")
+assert(legacy.members[outsider] and not bob.ns.Data.CurrentGuild(false).members[outsider],"unrelated record kept separate")
+world:FireEvent(bob,"ADDON_LOADED","Blizzard_Communities")
+guildFrame.GuildInfoTab:Hide()
+guildFrame:UpdateCommunitiesTabs()
+assert(not bob.env.SleeplessKnightsGuildTab:IsShown(),"hidden Guild Info tab hides the crafting tab")
+guildFrame.GuildInfoTab:Show()
+local savedKey=bob.ns.Roster.guildKey
+bob.ns.Roster.guildKey=nil
+guildFrame:UpdateCommunitiesTabs()
+assert(bob.env.SleeplessKnightsGuildTab:IsShown(),"guild tab visible before roster key resolves")
+bob.env.SleeplessKnightsGuildTab:GetScript("OnClick")(bob.env.SleeplessKnightsGuildTab)
+assert(bob.env.SleeplessKnightsGuildPage:IsShown(),"guild tab opens without a roster key")
+selectedClub=nil
+local getGuildClubId=bob.env.C_Club.GetGuildClubId
+bob.env.C_Club.GetGuildClubId=function() return nil end
+guildFrame:UpdateCommunitiesTabs()
+assert(not bob.env.SleeplessKnightsGuildTab:IsShown(),"two unresolved club IDs cannot match")
+bob.env.C_Club.GetGuildClubId=getGuildClubId
+selectedClub=456
+bob.ns.Roster.guildKey="stale"
+guildFrame:UpdateCommunitiesTabs()
+assert(not bob.env.SleeplessKnightsGuildTab:IsShown(),"community does not show guild tab")
+bob.env.SlashCmdList.SLEEPLESSKNIGHTS("")
+assert(selectedClub==123 and bob.env.SleeplessKnightsGuildPage:IsShown(),"/skcraft selects the guild even with a stale key")
+bob.ns.Roster.guildKey=savedKey
+bob.env.GetRealmName=function() return "Display Realm" end
+assert(bob.ns.Roster.CurrentGuildKey()=="club:123","club identity stays stable when realm resolves")
+local readableName=bob.env.GetGuildInfo
+local clubStore=bob.ns.Data.CurrentGuild(false)
+cara.env.C_Club={GetGuildClubId=function() return "123" end}
+world:FireEvent(cara,"PLAYER_GUILD_UPDATE")
+world:RunFor(2)
+for _,name in ipairs({"",hiddenValue}) do
+ bob.env.GetGuildInfo=function() return name end
+ world:FireEvent(bob,"PLAYER_GUILD_UPDATE")
+ world:RunFor(2)
+ assert(bob.ns.Roster.guildKey=="club:123" and bob.ns.Data.CurrentGuild(false)==clubStore)
+ assert(bob.ns.Roster.ready and bob.ns.Roster.members[cara.ns.playerGUID],"roster populated")
+end
+cara.professions={{sl=165,r=300,m=300,spell=2108}}
+world:OpenProfession(cara,165,{19097},{19097})
+world:RunFor(120)
+local found=false
+for _,owner in ipairs(owners(bob,19097)) do
+ if owner.guid==cara.ns.playerGUID then found=true end
+end
+assert(found,"crafter discovered over guild sync despite hidden guild name")
+bob.env.GetGuildInfo=readableName
+assert(bob.ns.Roster.CurrentGuildKey()=="club:123","readable name returns to the same store")
+bob.env.C_Club=nil
+assert(bob.ns.Roster.CurrentGuildKey()=="The Night Watch@DisplayRealm","named fallback when club unavailable")
+bob.env.GetGuildInfo=function() return hiddenValue end
+assert(bob.ns.Roster.CurrentGuildKey()==nil,"unresolved guild identity")
+do
+ local getCount=bob.env.GetNumGuildMembers
+ bob.env.GetNumGuildMembers=function() return 0 end
+ bob.env.Enum=bob.env.Enum or {}
+ bob.env.Enum.ClubType={Guild=2}
+ bob.env.Enum.ClubMemberPresence={Online=1}
+ local ids={}
+ bob.env.C_Club={
+  GetSubscribedClubs=function() return {
+   {clubId=889,name="Sleepless Knights",clubType=1},
+   {clubId=890,name="Sleepless Knights",clubType=2}} end,
+  GetClubMembers=function(id) assert(id==890); return ids end,
+  GetMemberInfo=function() return {guid=cara.ns.playerGUID,name="Cara",presence=1} end
+ }
+ world:FireEvent(bob,"INITIAL_CLUBS_LOADED")
+ world:RunFor(1)
+ bob.env.SlashCmdList.SLEEPLESSKNIGHTS("living ess")
+ click("Filter"); entry(entry(menu,"Profession"),"Enchanting").setSelected()
+ click("Guild members")
+ assert(selectedClub==890 and bob.ns.Roster.guildKey=="club:890","fallback selects the actual Sleepless Knights guild club")
+ local message=false
+ for _,label in ipairs(labels) do
+  if label:GetText()=="Waiting for the Sleepless Knights roster." then message=true end
+ end
+ assert(message,"loading state identifies the fallback guild")
+ ids={1}
+ world:FireEvent(bob,"CLUB_MEMBERS_UPDATED",890)
+ world:RunFor(1)
+ assert(findRow("Cara") and findRow("Cara").member.online,"club member visible before standard roster arrives")
+ assert(not bob.ns.Roster.ready,"partial club list cannot prune guild records")
+ bob.env.GetNumGuildMembers=getCount
+ click("Guild members")
+ world:RunFor(1)
+ assert(bob.ns.Roster.ready and findRow("Borin"),"opening members reads the available roster")
+end
+bob.env.C_Club=cara.env.C_Club
 bob.inGuild=false
 world:FireEvent(bob,"PLAYER_GUILD_UPDATE")
 world:RunFor(2)
 assert(not bob.ns.Roster.guildKey and not bob.ns.Data.CurrentGuild(false),"guildless character has no directory")
 print("Two guilds, same-name guilds across realms, queued sends, incoming messages and guild departure passed.")
 clean()
-print("Guild sync, directory UI, guild chat import, attribution, late join, replacement, reload and departure passed.")
+print("Guild sync, directory UI, profession popularity chart, guild chat import, attribution, late join, replacement, reload and departure passed.")
 

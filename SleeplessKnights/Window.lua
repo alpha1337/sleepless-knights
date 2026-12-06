@@ -2,10 +2,19 @@ local _, ns = ...
 local view, host, search, scroll, card, cardArt, detailScroll, icon, title, body, link, bar, barText
 local buttons, flat, collapsed = {}, {}, {}
 local mode, profession, branch, reputation, available = "Recipes", nil, nil, nil, false
+local professionFilters={}
+local function switchMode(nextMode)
+ if mode==nextMode then return end
+ professionFilters[mode]={profession,branch}
+ mode=nextMode
+ local filters=professionFilters[mode] or {}
+ profession,branch=filters[1],filters[2]
+end
 local selected, offset, selectedKey = nil, 0, nil
 local count, rowHeight = 14, 23
 local refresh, render, selectRow
 local crafterPanel, showCrafters, drawCrafters
+local list, chart, layoutButton
 local quality, filterButton, portrait
 local qualities={[0]="Poor","Common","Uncommon","Rare","Epic","Legendary","Artifact","Heirloom","WoW Token"}
 local function rarity(recipe)
@@ -15,11 +24,17 @@ local attributes={agility="agility",agi="agility",strength="strength",str="stren
  intellect="intellect",int="intellect",spirit="spirit",spi="spirit"}
 local function recipeQuery(query)
  local stats,words={},{}
+ local ingredients={}
+ for phrase in query:lower():gmatch("[^,]+") do
+  local term=phrase:match("^%s*(.-)%s*$")
+  if term~="" then ingredients[#ingredients+1]=term end
+ end
+ if query:find(",",1,true) then return stats,"",ingredients,true end
  for word in query:lower():gmatch("%S+") do
   local stat=attributes[word]
   if stat then stats[#stats+1]=stat else words[#words+1]=word end
  end
- return stats,table.concat(words," ")
+ return stats,table.concat(words," "),ingredients,false
 end
 local function description(r)
  local live=ns.Plain(ns.Try(C_TradeSkillUI and C_TradeSkillUI.GetRecipeDescription,r[9],{}))
@@ -83,18 +98,25 @@ local function seen(p)
  if p.scanned==0 then return #p.known>0 and "Learned recipe reported" or "Recipes unreported" end
  return (p.partial and "Partial list" or "Book scan").." • "..date("%Y-%m-%d",p.scanned)
 end
-local function groupRows(items)
+local ingredientHeadings={"Uses the ingredient directly","Uses a crafted ingredient","Other search matches"}
+local function groupRows(items,ingredientSearch)
  local groups,keys={},{}
  for _,row in ipairs(items) do
-  if not groups[row.group] then groups[row.group]={}; keys[#keys+1]=row.group end
-  table.insert(groups[row.group],row)
+  local g=row.group
+  if ingredientSearch then
+   g=row.via==0 and ingredientHeadings[1] or (row.via and ingredientHeadings[2] or ingredientHeadings[3])
+  end
+  if not groups[g] then groups[g]={}; keys[#keys+1]=g end
+  table.insert(groups[g],row)
  end
- table.sort(keys)
+ if ingredientSearch then keys=ingredientHeadings else table.sort(keys) end
  flat={}
  for _,g in ipairs(keys) do
-  table.insert(flat,{header=true,group=g,text=g})
-  if not collapsed[mode..g] then
-   for _,row in ipairs(groups[g]) do table.insert(flat,row) end
+  if groups[g] then
+   table.insert(flat,{header=true,group=g,text=g,fixed=ingredientSearch})
+   if ingredientSearch or not collapsed[mode..g] then
+    for _,row in ipairs(groups[g]) do table.insert(flat,row) end
+   end
   end
  end
 end
@@ -112,6 +134,9 @@ selectRow=function(row)
  if r then
   texture=(r[8]>0 and ns.Try(C_Item.GetItemIconByID,r[8])) or ns.Try(C_Spell.GetSpellTexture,r[9]) or texture
   lines={ns.professions[r[1]]..(professionBranch(r) and " • "..professionBranch(r) or ""),row.status}
+  if row.via then
+   lines[#lines+1]=row.via==0 and "Uses the searched ingredient(s) directly" or ("Ingredient match via "..ns.IngredientLabel(row.via))
+  end
   local effect=description(r)
   if type(effect)=="string" and effect~="" then lines[#lines+1]=effect end
   if #row.owners>0 and #row.owners<=2 then
@@ -123,11 +148,11 @@ selectRow=function(row)
   if qualities[r[13]] then lines[#lines+1]="Item rarity: "..qualities[r[13]] end
   if r[3]>0 then lines[#lines+1]="Learn at skill "..r[3] end
   if r[5]~="" then lines[#lines+1]="Requires: "..r[5] end
-  if r[6]~="" then
+  if r[12] and #r[12]>0 then
    lines[#lines+1]="\n|cffffd100Reagents|r"
    for _,mat in ipairs(r[12] or {}) do
     local tex=C_Item and ns.Try(C_Item.GetItemIconByID,mat[1]) or 134400
-    lines[#lines+1]=("|Hitem:%d|h|T%s:22:22|t  %s × %s|h"):format(mat[1],tex or 134400,mat[2],mat[3])
+    lines[#lines+1]=("|Hitem:%d|h|T%s:22:22|t  %s × %s|h"):format(mat[1],tex or 134400,mat[2],ns.MaterialName(mat))
    end
   end
   lines[#lines+1]="\n|cffffd100Source|r"
@@ -172,7 +197,7 @@ render=function()
   if row then
    b.header:SetShown(row.header==true); b.active:SetShown(row==selected and not row.header)
    b.text:SetText(row.header and ("|cffffd100"..row.text.."|r") or row.text)
-   if row.header then b.mark:SetText(collapsed[mode..row.group] and "+" or "-")
+   if row.header then b.mark:SetText(row.fixed and "" or (collapsed[mode..row.group] and "+" or "-"))
    elseif row.recipe then
     local online=row.owners.onlineCount or 0
     local color=online>0 and "|cff80dc80" or "|cffaaaaaa"
@@ -187,9 +212,23 @@ refresh=function(reset)
  local people,owners,extras,coverage=ns.Directory()
  local query=search:GetText() or ""
  local items,known={},0
+ local ingredientSearch=false
+ local membersView=mode=="Guild members"
+ local loadingMembers=membersView and #people==0 and not ns.Roster.ready
+ local chartVisible=membersView and not loadingMembers and ns.db.settings.memberChart==true
+ layoutButton:SetShown(membersView)
+ layoutButton:SetText(chartVisible and "Member list" or "Pie chart")
+ search:SetWidth(membersView and 137 or 202)
+ filterButton:SetPoint("TOPLEFT",membersView and 170 or 238,-51)
+ filterButton:SetWidth(membersView and 65 or 94)
  filterButton:SetShown(mode~="Onyxia")
+ list:SetShown(not chartVisible)
+ card:SetShown(not chartVisible)
+ if chart then chart:SetShown(chartVisible) end
  if mode=="Recipes" then
-  local wantedStats,words=recipeQuery(query)
+  local wantedStats,words,ingredients,ingredientsOnly=recipeQuery(query)
+  local directOnly=ns.db.settings.ingredientsOnly==true
+  local materialMatches=ns.IngredientMatches(ingredients,extras,directOnly)
   local function add(r)
    local prof=ns.professions[r[1]]
    local spec=professionBranch(r)
@@ -197,22 +236,32 @@ refresh=function(reset)
    if quality and rarity(r)~=quality then return end
    local requirements=ns.requirements[r[9]] or ""
    if reputation and not ns.HasReputation(r[9],reputation) then return end
-   for _,stat in ipairs(wantedStats) do if not grantsStat(r,stat) then return end end
-   local text=table.concat({prof,r[2],r[10] or "",r[11] or "",spec or "",requirements,r[4],
-    r[7]>0 and "pattern" or "",ns.recipeDescriptions[r[9]] or ""}," ")
-   if not ns.Matches(text,words) then return end
+   if ingredientsOnly or (directOnly and #ingredients>0) then
+    if not materialMatches[r] then return end
+   else
+    local text=table.concat({prof,r[2],r[10] or "",r[11] or "",spec or "",requirements,r[4],
+     r[7]>0 and "pattern" or "",ns.recipeDescriptions[r[9]] or ""}," ")
+    local matches=ns.Matches(text,words)
+    for _,stat in ipairs(wantedStats) do if not grantsStat(r,stat) then matches=false; break end end
+    if not matches and not materialMatches[r] then return end
+   end
    local key=r[1].."/"..r[9]; local list=owners[key] or {}
-   if list.knownByPlayer and not ns.db.settings.showKnownRecipes then return end
+   if list.knownByPlayer and not ns.db.settings.showKnownRecipes and not materialMatches[r] then return end
    if #list>0 then known=known+1 elseif available then return end
+   if materialMatches[r]~=nil then ingredientSearch=true end
    local c=coverage[r[1]] or {0,0}
    local status=#list==0 and "No known crafter" or ("Available • %d online / %d known"):format(list.onlineCount,#list)
-   table.insert(items,{recipe=r,key=key,owners=list,text=r[2],status=status,
+   table.insert(items,{recipe=r,key=key,owners=list,text=r[2],status=status,via=materialMatches[r],
     group=profession and (r[11] and r[11]~="" and r[11] or "Other recipes") or prof,
     coverage=("%d of %d known %s members have a complete book scan."):format(c[1],c[2],prof)})
   end
   for _,r in ipairs(ns.catalog) do add(r) end
   for _,r in pairs(extras) do add(r) end
-  table.sort(items,function(a,b) if a.text~=b.text then return a.text<b.text end return a.key<b.key end)
+  table.sort(items,function(a,b)
+   if (a.via==0)~=(b.via==0) then return a.via==0 end
+   if a.text~=b.text then return a.text<b.text end
+   return a.key<b.key
+  end)
  elseif mode=="Onyxia" then
   local guild=ns.Data.CurrentGuild(false)
   for guid,member in pairs(ns.Roster.members) do
@@ -235,7 +284,15 @@ refresh=function(reset)
    end
   end
  end
- groupRows(items)
+ if chartVisible then
+  if not chart then chart=ns.CreateMemberChart(view,label) end
+  local members,online,unreported=chart:Update(items)
+  bar:SetMinMaxValues(0,math.max(1,members)); bar:SetValue(members-unreported)
+  barText:SetText(("%d %s • %d online • %d unreported"):format(members,members==1 and "member" or "members",online,unreported))
+  link:Hide()
+  return
+ end
+ groupRows(items,ingredientSearch)
  local nextSelection
  for _,row in ipairs(flat) do
   if not row.header and (not nextSelection or selectedKey==row.key) then nextSelection=row end
@@ -246,7 +303,12 @@ refresh=function(reset)
  if mode=="Onyxia" then barText:SetText(("Onyxia • %d of %d members attuned"):format(known,#items))
  elseif mode=="Recipes" then barText:SetText(("%s • %d of %d recipes known in guild"):format(profession or "All professions",known,#items))
  else barText:SetText(("%d profession entries"):format(#items)) end
- selectRow(nextSelection); render()
+ selectRow(nextSelection)
+ if loadingMembers then
+  title:SetText("Loading guild members")
+  body:SetText("Waiting for the "..ns.Roster.DisplayGuildName().." roster.")
+ end
+ render()
 end
 local function makeFilter(parent)
  return button(parent,"Filter",238,-51,94,function(b)
@@ -263,6 +325,10 @@ local function makeFilter(parent)
    choices("Profession","All professions",names,profession,function(v) profession=v end)
    choices("Specialization","All branches",{"Tribal","Elemental","Dragonscale","General","Branch unverified","Branch unreported","Unspecialized","Armorsmith","Weaponsmith","Axesmith","Hammersmith","Swordsmith","Goblin","Gnomish"},branch,function(v) branch=v end)
    if mode=="Recipes" then
+    menu:CreateCheckbox("Ingredients only",function() return ns.db.settings.ingredientsOnly==true end,function()
+     ns.db.settings.ingredientsOnly=not ns.db.settings.ingredientsOnly
+     refresh(true)
+    end)
     choices("Item rarity","All rarities",{"Poor","Common","Uncommon","Rare","Epic","Legendary","Artifact","Heirloom","No item rarity"},quality,function(v) quality=v end)
     choices("Reputation","All reputations",ns.reputationFilters,reputation,function(v) reputation=v end)
     menu:CreateCheckbox("Available only",function() return available end,function() available=not available; refresh(true) end)
@@ -274,6 +340,7 @@ local function makeFilter(parent)
    menu:CreateButton("Reset filters",function()
     profession,branch,reputation,quality,available=nil,nil,nil,nil,false
     ns.db.settings.showKnownRecipes=nil
+    ns.db.settings.ingredientsOnly=nil
     refresh(true)
    end)
    menu:CreateCheckbox("Import guild profession links",function() return ns.db.settings.importGuildLinks == true end,
@@ -349,14 +416,29 @@ local function create(parent)
  barText=bar:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall"); barText:SetPoint("CENTER")
  for i,v in ipairs({"Recipes","Guild members","Onyxia"}) do
   button(view,v,403+(i-1)*109,-13,107,function()
-   mode=v; selectedKey=nil; search:SetText(""); refresh(true)
+   switchMode(v)
+   selectedKey=nil; search:SetText("")
+   if mode=="Guild members" then ns.Roster.Refresh() end
+   refresh(true)
   end)
  end
  search=CreateFrame("EditBox",nil,view,"SearchBoxTemplate")
  search:SetAutoFocus(false); search:SetPoint("TOPLEFT",24,-51); search:SetSize(202,22)
- search:HookScript("OnTextChanged",function() refresh(true) end)
+ search:HookScript("OnTextChanged",function() selectedKey=nil; refresh(true) end)
+ search:HookScript("OnEnter",function(box)
+  if mode~="Recipes" then return end
+  GameTooltip:SetOwner(box,"ANCHOR_RIGHT")
+  GameTooltip:SetText("Search recipes, crafted items, or ingredients")
+  GameTooltip:AddLine("Separate ingredients with commas to require each one.",1,1,1)
+  GameTooltip:Show()
+ end)
+ search:HookScript("OnLeave",hideTooltip)
  filterButton=makeFilter(view)
- local list=CreateFrame("Frame",nil,view); list:SetPoint("TOPLEFT",10,-87); list:SetSize(325,330)
+ layoutButton=button(view,"Pie chart",241,-51,91,function()
+  ns.db.settings.memberChart=not ns.db.settings.memberChart
+  refresh(false)
+ end)
+ list=CreateFrame("Frame",nil,view); list:SetPoint("TOPLEFT",10,-87); list:SetSize(325,330)
  art(list,"Professions-background-summarylist")
  scroll=CreateFrame("Slider",nil,list)
  scroll:SetPoint("TOPRIGHT",-4,-5); scroll:SetPoint("BOTTOMRIGHT",-4,6); scroll:SetWidth(16)
@@ -377,6 +459,7 @@ local function create(parent)
   b.text=label(b,"GameFontHighlight",10,-4); b.text:SetWidth(206); b.text:SetWordWrap(false)
   b.mark=b:CreateFontString(nil,"OVERLAY","GameFontNormalSmall"); b.mark:SetPoint("RIGHT",-6,0)
   b:SetScript("OnClick",function(self)
+   if self.row.fixed then return end
    if self.row.header then local k=mode..self.row.group; collapsed[k]=not collapsed[k]; refresh(false)
    else selectRow(self.row); render() end
   end)
@@ -416,7 +499,11 @@ end
 function ns.OpenBook(parent,query)
  if not view then create(parent) end
  ns.RefreshNative()
- if query and query~="" then mode="Recipes"; search:SetText(query) end
+ if query and query~="" then
+  switchMode("Recipes")
+  search:SetText(query)
+ end
+ if mode=="Guild members" then ns.Roster.Refresh() end
  refresh(true)
 end
 ns.On("DataChanged",function() refresh(false) end)

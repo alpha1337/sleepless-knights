@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: Sleepless Knights | Guild Professions
 ## Notes: Guild recipe catalog, profession directory and Onyxia attunement. Open with /skcraft.
-## Version: 0.5.3
+## Version: 0.5.10
 ## SavedVariables: SleeplessKnightsDB
 Lib\Locales.lua
 Lib\Core.lua
@@ -18,5 +18,6 @@ Scanner.lua
 Onyxia.lua
 LinkedBooks.lua
 Directory.lua
+MemberChart.lua
 Window.lua
 GuildPage.lua

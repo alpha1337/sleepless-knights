@@ -22,7 +22,7 @@ local function FireAll(event, ...)
     end
 end
 
-Roster.guildKey = nil  -- the current guild's name
+Roster.guildKey = nil  -- guild club ID, or a realm-qualified name
 -- [GUID] = { n = roster name, c = class file ("MAGE"), l = level,
 --   rk = rank name, ri = rank index (0 = guild master), nt = public note,
 --   on = online, lo = about when the member was last online (offline only) }
@@ -95,21 +95,60 @@ function Roster.OnlineCount()
     return count
 end
 
-function Roster.CurrentGuildKey()
-    if not IsInGuild() then return nil end
+function Roster.DisplayGuildName()
+    local name = Lib.Plain((GetGuildInfo("player")))
+    return type(name) == "string" and name ~= "" and name or "Sleepless Knights"
+end
+
+function Roster.GuildClubID()
+    if not IsInGuild() or not C_Club then return nil end
+    local id = C_Club.GetGuildClubId and Lib.Plain(C_Club.GetGuildClubId())
+    if (type(id) == "number" and id > 0) or (type(id) == "string" and id:match("^%d+$") and id:find("[1-9]")) then
+        return id
+    end
+    local guildType = Enum and Enum.ClubType and Enum.ClubType.Guild
+    local clubs = C_Club.GetSubscribedClubs and Lib.Plain(C_Club.GetSubscribedClubs())
+    if not guildType or not Lib.CanRead(clubs) then return nil end
+    local wanted = Roster.DisplayGuildName():lower()
+    for _, info in ipairs(clubs) do
+        if Lib.CanRead(info) and info.clubType == guildType then
+            local name = Lib.Plain(info.name)
+            if type(name) == "string" and name:lower() == wanted then return info.clubId end
+        end
+    end
+end
+
+-- Use the same key on peers even when only one can read the guild name.
+local function GuildClubKey()
+    local club = Roster.GuildClubID()
+    if type(club) == "number" and club > 0 then
+        return "club:" .. string.format("%.0f", club)
+    elseif type(club) == "string" and club:match("^%d+$") then
+        local digits = club:match("[1-9]%d*$")
+        if digits then return "club:" .. digits end
+    end
+end
+
+function Roster.NamedGuildKey()
     local name, _, _, realm = GetGuildInfo("player")
     name, realm = Lib.Plain(name), Lib.Plain(realm)
     if type(name) ~= "string" or name == "" then return nil end
-    if not realm or realm == "" then
-        realm = Lib.Plain(GetNormalizedRealmName()) or Lib.Plain(GetRealmName())
+    if not realm or realm == "" then realm = Lib.Plain(GetNormalizedRealmName()) end
+    if not realm or realm == "" then realm = Lib.Plain(GetRealmName()) end
+    if type(realm) == "string" and realm ~= "" then
+        return name .. "@" .. Lib.NormalizeRealm(realm), name
     end
-    if type(realm) ~= "string" or realm == "" then return nil end
-    return name .. "@" .. Lib.NormalizeRealm(realm)
+    return nil, name
+end
+
+function Roster.CurrentGuildKey()
+    if not IsInGuild() then return nil end
+    return GuildClubKey() or Roster.NamedGuildKey()
 end
 
 local function UpdateGuildKey()
     local key = Roster.CurrentGuildKey()
-    if key ~= Roster.guildKey then
+    if key ~= Roster.guildKey or (not IsInGuild() and next(Roster.members)) then
         Roster.guildKey = key
         Roster.ready = false
         Roster.members, Roster.total = {}, 0
@@ -148,22 +187,37 @@ local function Text(value)
     return value
 end
 
+-- The club list can arrive before the guild roster. These rows are for display
+-- until a complete guild roster confirms membership for pruning and sync.
+local function AddClubMembers(members)
+    local club = Roster.GuildClubID()
+    local ids = club and C_Club.GetClubMembers and Lib.Plain(C_Club.GetClubMembers(club))
+    if not Lib.CanRead(ids) or not C_Club.GetMemberInfo then return end
+    local presence = Enum and Enum.ClubMemberPresence or {}
+    for _, id in ipairs(ids) do
+        local info = Lib.Plain(C_Club.GetMemberInfo(club, id))
+        if Lib.CanRead(info) then
+            local guid, name = Lib.Plain(info.guid), Text(info.name)
+            if Lib.IsGUID(guid) and name and not members[guid] then
+                local p = Lib.Number(info.presence)
+                local online = p ~= nil and (p == presence.Online or p == presence.Away or p == presence.Busy)
+                members[guid] = {n=name, on=online}
+            end
+        end
+    end
+end
+
 local function Read()
-    if not UpdateGuildKey() then
-        return
-    end
+    local hasKey = UpdateGuildKey()
+    if not IsInGuild() then return end
     local total = Lib.Plain((GetNumGuildMembers())) or 0
-    if total == 0 and Roster.ready then
-        -- Not loaded (or not readable right now): keep the last read.
-        return
-    end
     local members, names = {}, {}
     local complete = total > 0
     local now = Lib.Now()
     for i = 1, total do
         local name, rankName, rankIndex, level, _, _, note, _, online, _, class, _, _, isMobile, _, _, guid = GetGuildRosterInfo(i)
         name, guid = Lib.Plain(name), Lib.Plain(guid)
-        if type(name) == "string" and Lib.IsGUID(guid) then
+        if type(name) == "string" and name ~= "" and Lib.IsGUID(guid) then
             local isOnline = Lib.Plain(online) == true and Lib.Plain(isMobile) ~= true
             local entry = {
                 n = name,
@@ -184,20 +238,22 @@ local function Read()
                 entry.lo = LastOnline(i, now)
             end
             members[guid] = entry
-            for _, key in ipairs({ name, Roster.BaseName(name) }) do
-                if names[key] == nil then
-                    names[key] = guid
-                elseif names[key] ~= guid then
-                    names[key] = false
-                end
-            end
         else
             complete = false
         end
     end
-    if total > 0 and not complete and Roster.ready then
+    if not complete and Roster.ready then
         -- A partial read (data still arriving): keep the last complete one.
         return
+    end
+    if not complete then
+        AddClubMembers(members)
+    end
+    for guid, member in pairs(members) do
+        for _, key in ipairs({member.n, Roster.BaseName(member.n)}) do
+            if names[key] == nil then names[key] = guid
+            elseif names[key] ~= guid then names[key] = false end
+        end
     end
     Roster.members, Roster.total = members, total
     byName = names
@@ -208,11 +264,11 @@ local function Read()
         Lib.SetPlayerName(Roster.BaseName(me.n))
         Lib.Debug("our name: %s", player.name)
     end
-    if complete then
+    if complete and hasKey then
         Roster.ready = true
     end
     for _, ns in ipairs(Lib.attached) do
-        if complete then
+        if Roster.ready then
             Lib.SafeCall(ns.Data.Prune, Roster.guildKey, members)
         end
         ns.Data.ForgetDigests()
@@ -222,18 +278,22 @@ end
 
 local readTimer
 local function ScheduleRead()
-    if readTimer then
-        readTimer:Cancel()
-    end
+    if readTimer then return end
     readTimer = C_Timer.NewTimer(0.5, function()
         readTimer = nil
         Read()
     end)
 end
 
+function Roster.Refresh()
+    if not IsInGuild() then return end
+    Roster.Request()
+    ScheduleRead()
+end
+
 function Roster.Init()
     local events = CreateFrame("Frame")
-    Lib.RegisterEvents(events, "GUILD_ROSTER_UPDATE", "PLAYER_GUILD_UPDATE")
+    Lib.RegisterEvents(events, "GUILD_ROSTER_UPDATE", "PLAYER_GUILD_UPDATE", "INITIAL_CLUBS_LOADED", "CLUB_MEMBERS_UPDATED")
     events:SetScript("OnEvent", function(_, event, canRequest)
         if event == "PLAYER_GUILD_UPDATE" then
             UpdateGuildKey()
@@ -246,10 +306,8 @@ function Roster.Init()
         ScheduleRead()
     end)
     UpdateGuildKey()
-    Roster.Request()
+    Roster.Refresh()
     C_Timer.NewTicker(REFRESH_INTERVAL, function()
-        if IsInGuild() then
-            Roster.Request()
-        end
+        Roster.Refresh()
     end)
 end

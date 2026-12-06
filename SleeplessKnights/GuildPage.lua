@@ -12,8 +12,12 @@ local function close(restore)
 end
 
 local function isGuildView()
- return CommunitiesFrame and CommunitiesFrame.GuildInfoTab and CommunitiesFrame.GuildInfoTab:IsShown()
-    and ns.Roster.guildKey and ns.Roster.guildKey==ns.Roster.CurrentGuildKey()
+ -- Show the tab when the selected club is the game's guild club.
+ -- ns.Roster.guildKey can be nil or stale here, which hid the tab and blocked /skcraft.
+ if not (CommunitiesFrame and CommunitiesFrame.GuildInfoTab and CommunitiesFrame.GuildInfoTab:IsShown()) then return false end
+ local guildClub=ns.Roster.GuildClubID()
+ local selected=ns.Plain(CommunitiesFrame:GetSelectedClubId())
+ return guildClub~=nil and selected~=nil and tostring(selected)==tostring(guildClub)
 end
 
 local function open(query)
@@ -81,7 +85,7 @@ events:RegisterEvent("ADDON_LOADED")
 events:SetScript("OnEvent",function(_,_,name)
  if name=="Blizzard_Communities" or name=="SleeplessKnights" then attach() end
 end)
-ns.On("GuildChanged",function() if tab then close(true); layout() end end)
+ns.On("GuildChanged",function() if tab then layout() end end)
 ns.On("RosterUpdated",function() if tab then layout() else attach() end end)
 SLASH_SLEEPLESSKNIGHTS1="/skcraft"
 SlashCmdList.SLEEPLESSKNIGHTS=function(query)
@@ -90,6 +94,10 @@ SlashCmdList.SLEEPLESSKNIGHTS=function(query)
  if not tab then ns.Print("Open Guild & Communities to view the guild crafting book."); return end
  if not CommunitiesFrame:IsShown() then
   if ToggleGuildFrame then ToggleGuildFrame() else ShowUIPanel(CommunitiesFrame) end
+ end
+ if not isGuildView() and CommunitiesFrame.SelectClub and IsInGuild() then
+  local club=ns.Roster.GuildClubID()
+  if club then CommunitiesFrame:SelectClub(club) end
  end
  if not open(query) then ns.Print("Select your guild in Guild & Communities.") end
 end
