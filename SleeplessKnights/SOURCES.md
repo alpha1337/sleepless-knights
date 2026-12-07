@@ -34,7 +34,7 @@ The member directory labels these reports **Guild chat link**. To update a repor
 
 ## Onyxia attunement
 
-Open the guild book and select **Onyxia**. Select a member to see their faction's quest checklist, last check time and whether they carried the Drakefire Amulet at that check. Use the search box to find a character or status. Every guild member appears, including offline characters. Each character needs to log in with version 0.5.0 or later to report. Members with no report appear as **Unreported**. Offline members retain their last reported status.
+Open the guild book and select **Onyxia**. Select a member to see a progress bar and their current quest. The bar counts reported quest completions on their faction’s route. The card shows the first unfinished quest in their log, or the first unfinished step if none is active. A confirmed attunement fills the bar. The footer shows when the member last reported and whether they carried the Drakefire Amulet then. Search by character or status. Members without a report appear as **Unreported**. Offline members retain their last report.
 
 The addon checks your character's quest log and completed quests, and counts item 16309 in bags and equipped gear. Turning in the final quest or carrying the amulet confirms attunement. A character who finished the chain can still need to retrieve the amulet before raiding. The Alliance and Horde routes follow [Blizzard’s Forever raid overview](https://worldofwarcraft.blizzard.com/en-gb/news/24303009).
 

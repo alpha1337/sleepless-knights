@@ -36,17 +36,73 @@ function ns.OnyxiaStatus(a)
  return "Not started"
 end
 
-function ns.OnyxiaDetails(a)
- if not a then return {"Waiting for this character to share an attunement report."} end
- local bag={"Unknown","Not carried","Carried"}
- local lines={ns.OnyxiaStatus(a),"Drakefire Amulet: "..bag[a.amulet+1],
-  "Last checked: "..date("%Y-%m-%d %H:%M",a.checked),
-  "\n|cffffd100"..(a.route==1 and "Alliance" or "Horde").." quest chain|r"}
- for index,quest in ipairs(routes[a.route]) do
-  local state=has(a.done,index) and "Complete" or has(a.active,index) and "In quest log" or "Incomplete"
-  lines[#lines+1]=quest[2].." • "..state
+local amuletStates={[0]="Amulet status unknown","Amulet not carried","Amulet carried"}
+
+function ns.CreateOnyxiaPanel(parent,label)
+ local panel=CreateFrame("Frame",nil,parent)
+ panel:SetAllPoints()
+ local name=label(panel,"GameFontNormalLarge",20,-22)
+ name:SetWidth(344)
+ local status=label(panel,"GameFontHighlight",20,-55)
+ local progress=CreateFrame("StatusBar",nil,panel)
+ progress:SetPoint("TOPLEFT",20,-90)
+ progress:SetSize(344,22)
+ progress:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
+ local track=progress:CreateTexture(nil,"BACKGROUND")
+ track:SetAllPoints()
+ track:SetColorTexture(0.07,0.06,0.05,0.9)
+ local count=progress:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
+ count:SetPoint("CENTER")
+ local step=label(panel,"GameFontNormalSmall",20,-137)
+ local questName=label(panel,"GameFontHighlightLarge",20,-159)
+ questName:SetWidth(344)
+ local amulet=label(panel,"GameFontHighlightSmall",20,-286)
+ local checked=label(panel,"GameFontDisableSmall",20,-310)
+
+ function panel:Update(row)
+  local a=row.report
+  name:SetText(row.text)
+  progress:SetShown(a~=nil)
+  if not a then
+   status:SetText("Unreported")
+   step:SetText("")
+   questName:SetText("Waiting for a guild report.")
+   amulet:SetText("")
+   checked:SetText("")
+   return
+  end
+  local state=ns.OnyxiaStatus(a)
+  local route=routes[a.route]
+  status:SetText((a.route==1 and "Alliance" or "Horde").."  •  "..state)
+  progress:SetMinMaxValues(0,#route)
+  amulet:SetText(amuletStates[a.amulet])
+  checked:SetText("Last reported "..date("%Y-%m-%d %H:%M",a.checked))
+  if state=="Attuned" then
+   progress:SetStatusBarColor(0.20,0.51,0.33)
+   progress:SetValue(#route)
+   count:SetText("Attunement complete")
+   step:SetText("")
+   questName:SetText("")
+   return
+  end
+  local done,active,nextStep=0,nil,nil
+  for i=1,#route do
+   if has(a.done,i) then
+    done=done+1
+   else
+    nextStep=nextStep or i
+    if not active and has(a.active,i) then active=i end
+   end
+  end
+  local index=active or nextStep
+  progress:SetStatusBarColor(0.58,0.40,0.14)
+  progress:SetValue(done)
+  count:SetText(("%d / %d quests complete"):format(done,#route))
+  step:SetText(("Step %d  •  %s"):format(index,active and "In quest log" or "Up next"))
+  questName:SetText(route[index][2])
  end
- return lines
+ panel:Hide()
+ return panel
 end
 
 local function flag(fn,quest)

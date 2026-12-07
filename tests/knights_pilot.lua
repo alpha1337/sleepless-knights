@@ -380,11 +380,34 @@ click("Onyxia")
 assert(findRow("Doran").group=="Unreported" and findRow("Borin").group=="Not started")
 local report=findRow("Asha").report
 assert(findRow("Asha").group=="In progress" and report.route==1)
-local details=table.concat(bob.ns.OnyxiaDetails(report),"\n")
-assert(details:find("The Great Masquerade • Complete",1,true) and details:find("The Dragon's Eye • In quest log",1,true))
+local function selectAttunement(name)
+ for _,frame in ipairs(bob.created) do
+  if frame.row and frame.row.attunement and frame.row.text==name and frame:IsVisible() then
+   frame:GetScript("OnClick")(frame)
+   return
+  end
+ end
+ error("Missing member row: "..name)
+end
+local function visibleText(text)
+ for _,font in ipairs(labels) do
+  if font:GetText()==text then
+   local region=font
+   while region and region:IsShown() do region=region:GetParent() end
+   if not region then return font end
+  end
+ end
+end
+selectAttunement("Asha")
+assert(visibleText("1 / 16 quests complete") and visibleText("The Dragon's Eye") and visibleText("Step 15  •  In quest log"))
+selectAttunement("Doran")
+assert(visibleText("Waiting for a guild report.") and not visibleText("1 / 16 quests complete"))
+selectAttunement("Borin")
+assert(visibleText("0 / 15 quests complete") and visibleText("Blood and Thunder") and visibleText("Step 1  •  Up next"))
 questLog(bob,{[98325]=true},{[4903]=true})
 world:RunFor(3)
 assert(findRow("Borin").group=="In progress" and findRow("Borin").report.route==2)
+assert(visibleText("1 / 15 quests complete") and visibleText("Warlord's Command") and visibleText("Step 2  •  In quest log"))
 done[6502]=true
 world:FireEvent(alice,"QUEST_TURNED_IN",6502)
 bob.bags={[16309]=1}
@@ -392,12 +415,16 @@ world:FireEvent(bob,"BAG_UPDATE_DELAYED")
 world:RunFor(125)
 assert(findRow("Asha").group=="Attuned" and findRow("Asha").report.amulet==1,"finished chain, amulet absent")
 assert(findRow("Borin").group=="Attuned" and findRow("Borin").report.amulet==2,"amulet carried")
+assert(visibleText("Attunement complete") and visibleText("Amulet carried") and not visibleText("Warlord's Command"))
+selectAttunement("Asha")
+assert(visibleText("Attunement complete") and visibleText("Amulet not carried"))
 local oldRelay=bob.ns.Data.CleanRecord(bob.ns.Data.CurrentGuild(false).members[alice.ns.playerGUID])
 oldRelay.onyxia=nil
 assert(bob.ns.Data.Accept(bob.ns.Roster.guildKey,alice.ns.playerGUID,oldRelay,true))
 world:RunFor(1)
 assert(findRow("Asha").group=="Attuned","an older-format copy preserves the last known attunement")
 click("Guild members")
+assert(not visibleText("Attunement complete"),"member list restores the regular detail card")
 alice.noAllRecipeIDs=true
 world:OpenProfession(alice,165,{23703},{23703})
 world:RunFor(120)

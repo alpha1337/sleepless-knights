@@ -14,6 +14,7 @@ local selected, offset, selectedKey = nil, 0, nil
 local count, rowHeight = 14, 23
 local refresh, render, selectRow
 local crafterPanel, showCrafters, drawCrafters
+local onyxiaPanel
 local list, chart, layoutButton
 local quality, filterButton, portrait
 local qualities={[0]="Poor","Common","Uncommon","Rare","Epic","Legendary","Artifact","Heirloom","WoW Token"}
@@ -124,6 +125,17 @@ selectRow=function(row)
  local changed=selectedKey~=(row and row.key)
  if changed or not (row and row.recipe) then crafterPanel:Hide() end
  selected=row; selectedKey=row and row.key
+ if row and row.attunement then
+  if not onyxiaPanel then onyxiaPanel=ns.CreateOnyxiaPanel(card,label) end
+  detailScroll:Hide()
+  showCrafters:Hide()
+  link:Hide()
+  cardArt:SetAtlas("Professions-Recipe-Background")
+  onyxiaPanel:Update(row)
+  onyxiaPanel:Show()
+  return
+ end
+ if onyxiaPanel then onyxiaPanel:Hide() end
  local lines,url,texture={},nil,134400
  local name=row and row.text or "No matching results"
  local r=row and row.recipe
@@ -159,9 +171,6 @@ selectRow=function(row)
   lines[#lines+1]=ns.requirements[r[9]] or (r[4]=="item" and "Teaching item" or r[4])
   lines[#lines+1]="\n"..row.coverage
   url="https://www.wowhead.com/forever/"..(r[7]>0 and ("item="..r[7]) or ("spell="..r[9]))
- elseif row and row.attunement then
-  texture=ns.Try(C_Item and C_Item.GetItemIconByID,16309) or texture
-  lines=ns.OnyxiaDetails(row.report)
  elseif row then
   local p=row.member
   lines={row.group,rank(p.skill).." • "..(p.online and "Online" or "Offline"),seen(p.skill),"\n|cffffd100Known recipes|r"}
