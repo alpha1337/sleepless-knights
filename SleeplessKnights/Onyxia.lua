@@ -1,20 +1,39 @@
 local _, ns = ...
 local routes = {
  {
-  {4182,"Dragonkin Menace"},{4183,"The True Masters (1)"},{4184,"The True Masters (2)"},
-  {4185,"The True Masters (3)"},{4186,"The True Masters (4)"},{4223,"The True Masters (5)"},
-  {4224,"The True Masters (6)"},{4241,"Marshal Windsor"},{4242,"Abandoned Hope"},
-  {4264,"A Crumpled Up Note"},{4282,"A Shred of Hope"},{4322,"Jail Break!"},
-  {6402,"Stormwind Rendezvous"},{6403,"The Great Masquerade",99435},
-  {6501,"The Dragon's Eye"},{6502,"Drakefire Amulet"},
+  {4182,"Dragonkin Menace",objective="At Morgan's Vigil, Helendis needs 15 Black Broodlings, 10 Black Dragonspawn, 4 Black Wyrmkin and 1 Black Drake slain in the Burning Steppes. Report back to him."},
+  {4183,"The True Masters (1)",objective="Bring Helendis's letter to Magistrate Solomon in Lakeshire, Redridge Mountains."},
+  {4184,"The True Masters (2)",objective="Take Solomon's plea to Highlord Bolvar Fordragon in Stormwind Keep."},
+  {4185,"The True Masters (3)",objective="Ask Lady Katrana Prestor for advice in Stormwind Keep, then speak to Bolvar again."},
+  {4186,"The True Masters (4)",objective="Bring Bolvar's decree to Magistrate Solomon in Lakeshire."},
+  {4223,"The True Masters (5)",objective="Report to Marshal Maxwell at Morgan's Vigil in the Burning Steppes."},
+  {4224,"The True Masters (6)",objective="Find Ragged John near Flame Crest in the Burning Steppes. Hear his account of Windsor's capture, then report to Marshal Maxwell."},
+  {4241,"Marshal Windsor",objective="Find Marshal Windsor in a cell in the Detention Block of Blackrock Depths and speak to him."},
+  {4242,"Abandoned Hope",objective="Return to Marshal Maxwell at Morgan's Vigil with news of Windsor."},
+  {4264,"A Crumpled Up Note",objective="Loot A Crumpled Up Note from enemies in Blackrock Depths. Use it to start the quest, then deliver it to Windsor in his cell."},
+  {4282,"A Shred of Hope",objective="Recover both pieces of Windsor's lost information from General Angerforge and Golem Lord Argelmach in Blackrock Depths. Bring them to Windsor."},
+  {4322,"Jail Break!",objective="Escort Windsor through the prison and out of Blackrock Depths. Report to Marshal Maxwell at Morgan's Vigil."},
+  {6402,"Stormwind Rendezvous",objective="Speak to Squire Rowe at the gates of Stormwind to summon Windsor, then meet him outside the city."},
+  {6403,"The Great Masquerade",objective="Accompany Windsor to Stormwind Keep for the confrontation with Lady Prestor. Speak to Bolvar after the fight.",alternate=99435},
+  {6501,"The Dragon's Eye",objective="Bring Bolvar's medallion fragment to Haleh in Winterspring. The rune at the back of Mazthoril takes you to her ledge."},
+  {6502,"Drakefire Amulet",objective="Loot the Blood of the Black Dragon Champion from General Drakkisath in Upper Blackrock Spire. Take it to Haleh in Winterspring."},
  },
  {
-  {98325,"Blood and Thunder"},{4903,"Warlord's Command"},{4941,"Eitrigg's Wisdom"},
-  {4974,"For The Horde!"},{6566,"What the Wind Carries"},{6567,"The Champion of the Horde"},
-  {6568,"The Testament of Rexxar"},{6569,"Oculus Illusions"},{6570,"Emberstrife"},
-  {6582,"The Test of Skulls, Scryer"},{6583,"The Test of Skulls, Somnus"},
-  {6584,"The Test of Skulls, Chronalis"},{6585,"The Test of Skulls, Axtroz"},
-  {6601,"Ascension..."},{6602,"Blood of the Black Dragon Champion"},
+  {98325,"Blood and Thunder",objective="Speak to Warlord Goretooth in Kargath, Badlands. Follow his conversation to receive his command."},
+  {4903,"Warlord's Command",objective="In Lower Blackrock Spire, kill Omokk, Voone and Wyrmthalak and collect the Important Blackrock Documents. Report to Goretooth in Kargath."},
+  {4941,"Eitrigg's Wisdom",objective="Hear Eitrigg's advice in Grommash Hold, Orgrimmar, then speak to Thrall."},
+  {4974,"For The Horde!",objective="Bring Thrall the head of Warchief Rend Blackhand from Upper Blackrock Spire."},
+  {6566,"What the Wind Carries",objective="Stay with Thrall in Orgrimmar and hear his account."},
+  {6567,"The Champion of the Horde",objective="Find Rexxar on the road through Desolace between Stonetalon Mountains and Feralas. Speak to him."},
+  {6568,"The Testament of Rexxar",objective="Bring Rexxar's Testament to Myranda the Hag at Sorrow Hill in the Western Plaguelands."},
+  {6569,"Oculus Illusions",objective="Gather 20 Black Dragonspawn Eyes in Upper Blackrock Spire and bring them to Myranda the Hag."},
+  {6570,"Emberstrife",objective="Enter Emberstrife's Den in Dustwallow Marsh. Use the Amulet of Draconic Subversion to disguise yourself, then speak to Emberstrife."},
+  {6582,"The Test of Skulls, Scryer",objective="Slay Scryer inside Mazthoril in Winterspring and deliver his skull to Emberstrife in Dustwallow Marsh."},
+  {6583,"The Test of Skulls, Somnus",objective="Hunt Somnus in the southeastern Swamp of Sorrows. Take his skull to Emberstrife in Dustwallow Marsh."},
+  {6584,"The Test of Skulls, Chronalis",objective="Kill Chronalis near the entrance to the Caverns of Time in Tanaris. Return his skull to Emberstrife in Dustwallow Marsh."},
+  {6585,"The Test of Skulls, Axtroz",objective="Find Axtroz on the road to Grim Batol in the Wetlands. Kill him and take his skull to Emberstrife in Dustwallow Marsh."},
+  {6601,"Ascension...",objective="Show Rexxar the Dull Drakefire Amulet. Look for him on the road through Desolace."},
+  {6602,"Blood of the Black Dragon Champion",objective="Defeat General Drakkisath in Upper Blackrock Spire and take his blood to Rexxar on the road through Desolace."},
  },
 }
 local function has(mask, index)
@@ -56,11 +75,17 @@ function ns.CreateOnyxiaPanel(parent,label)
  local step=label(panel,"GameFontNormalSmall",20,-137)
  local questName=label(panel,"GameFontHighlightLarge",20,-159)
  questName:SetWidth(344)
+ local objective=panel:CreateFontString(nil,"OVERLAY","GameFontHighlight")
+ objective:SetPoint("TOPLEFT",questName,"BOTTOMLEFT",0,-8)
+ objective:SetWidth(344)
+ objective:SetJustifyH("LEFT")
+ objective:SetWordWrap(true)
  local amulet=label(panel,"GameFontHighlightSmall",20,-286)
  local checked=label(panel,"GameFontDisableSmall",20,-310)
 
  function panel:Update(row)
   local a=row.report
+  objective:SetText("")
   name:SetText(row.text)
   progress:SetShown(a~=nil)
   if not a then
@@ -100,6 +125,7 @@ function ns.CreateOnyxiaPanel(parent,label)
   count:SetText(("%d / %d quests complete"):format(done,#route))
   step:SetText(("Step %d  •  %s"):format(index,active and "In quest log" or "Up next"))
   questName:SetText(route[index][2])
+  objective:SetText(route[index].objective)
  end
  panel:Hide()
  return panel
@@ -107,8 +133,8 @@ end
 
 local function flag(fn,quest)
  local result=ns.Plain(ns.Try(fn,quest[1]))
- if not quest[3] or result==true then return result end
- local alt=ns.Plain(ns.Try(fn,quest[3]))
+ if not quest.alternate or result==true then return result end
+ local alt=ns.Plain(ns.Try(fn,quest.alternate))
  if alt==true then return true end
  if result==false and alt==false then return false end
 end

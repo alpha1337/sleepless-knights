@@ -34,6 +34,8 @@ The member directory labels these reports **Guild chat link**. To update a repor
 
 ## Onyxia attunement
 
+The selected quest includes a short completion objective, including the destination or turn-in when relevant. These instructions are bundled with the addon so they also work for offline guildmates. Quest references: [Wowhead’s Forever attunement guide](https://www.wowhead.com/forever/guide/raids/onyxias-lair-attunement-guide), [Icy Veins’ faction walkthroughs](https://www.icy-veins.com/wow-forever/onyxia-attunement), and [Blood and Thunder](https://wowfwiki.com/wiki/Blood_and_Thunder).
+
 Open the guild book and select **Onyxia**. Select a member to see a progress bar and their current quest. The bar counts reported quest completions on their faction’s route. The card shows the first unfinished quest in their log, or the first unfinished step if none is active. A confirmed attunement fills the bar. The footer shows when the member last reported and whether they carried the Drakefire Amulet then. Search by character or status. Members without a report appear as **Unreported**. Offline members retain their last report.
 
 The addon checks your character's quest log and completed quests, and counts item 16309 in bags and equipped gear. Turning in the final quest or carrying the amulet confirms attunement. A character who finished the chain can still need to retrieve the amulet before raiding. The Alliance and Horde routes follow [Blizzard’s Forever raid overview](https://worldofwarcraft.blizzard.com/en-gb/news/24303009).
